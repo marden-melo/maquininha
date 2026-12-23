@@ -95,6 +95,7 @@ label:has(input:focus-visible) {
 }
 .sr,
 .switch input,
+.how input,
 .dial input {
   position: absolute;
   width: 1px;
@@ -204,8 +205,17 @@ main {
   margin: 0 auto;
   padding: 1rem 2rem 2rem;
 }
+main:has(.plan-area:not([hidden])) {
+  grid-template:
+    'dial machine printer' auto
+    'plan machine printer' auto
+    'sales machine printer' 1fr / minmax(17rem, 20rem) minmax(23rem, 1fr) minmax(19rem, 23rem);
+}
 .dial-area {
   grid-area: dial;
+}
+.plan-area {
+  grid-area: plan;
 }
 .machine-area {
   grid-area: machine;
@@ -222,6 +232,7 @@ main {
 .machine-area {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: start;
   isolation: isolate;
@@ -338,6 +349,9 @@ main {
   color: var(--glass-soft);
   font-size: 0.8125rem;
 }
+.screen .line span:first-child {
+  flex: none;
+}
 .screen .line span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -404,10 +418,38 @@ main {
   color: var(--glass-text);
   font-size: 0.8125rem;
   line-height: 1.3;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 .screen .foot.bad {
   color: #ffb3ab;
+}
+/* Once or every month, on the glass */
+.how {
+  display: flex;
+  gap: 0.25rem;
+  align-self: start;
+  margin-top: 0.35rem;
+}
+.how label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.95rem;
+  border-radius: 99px;
+  color: var(--glass-soft);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.how label:has(:checked) {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+.screen .how label:has(:focus-visible) {
+  outline-color: #fff;
+  outline-offset: 1px;
 }
 
 .switch {
@@ -464,6 +506,7 @@ main {
   margin-top: 0.2rem;
   font-size: 0.9375rem;
   font-weight: 600;
+  line-height: 1.15;
 }
 .keys .red {
   background: linear-gradient(165deg, #d8493f, var(--red) 40%, #b32d24);
@@ -563,6 +606,86 @@ main {
   min-height: 4.4em;
   margin-top: 0.6rem;
   text-wrap: pretty;
+}
+
+/* Subscription: a booklet with a leaf for each charge */
+.plan-terms {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.plan-help {
+  margin-top: 0.3rem;
+  text-wrap: pretty;
+}
+.leaves {
+  max-height: 17.5rem;
+  margin: 0.6rem -0.75rem 0;
+  padding: 0.25rem 0.75rem 1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.leaves:focus-visible {
+  outline-offset: -3px;
+}
+.leaf {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.6rem 1fr auto;
+  align-items: center;
+  min-height: 4.1rem;
+  background: var(--paper);
+  box-shadow: 3px 6px 12px rgb(84 91 100 / 0.26);
+  font: 400 0.8125rem/1.45 var(--mono);
+}
+.leaf + .leaf {
+  border-top: 1px solid #c9cdd1;
+}
+.leaf.new {
+  overflow: hidden;
+  animation: print 0.55s steps(9, end);
+}
+/* The stub of a booklet, held by a perforated line. */
+.leaf .number {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  border-right: 2px dotted #a4a9ae;
+  color: var(--ink-soft);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.leaf > div {
+  min-width: 0;
+  padding: 0.55rem 0.4rem 0.55rem 0.75rem;
+}
+.leaf b {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.stamp {
+  margin-right: 0.7rem;
+  padding: 0.1rem 0.45rem;
+  border: 2px solid;
+  border-radius: 0.25rem;
+  color: var(--ink-soft);
+  font-weight: 700;
+  white-space: nowrap;
+  rotate: -5deg;
+}
+.stamp[data-status='waiting'] {
+  border-style: dashed;
+  rotate: none;
+}
+.stamp[data-status='paid'] {
+  color: var(--green);
+}
+.stamp[data-status='refused'],
+.stamp[data-status='expired'] {
+  color: #ad2a21;
+}
+.plan-area .link {
+  min-height: 2.75rem;
 }
 
 /* Sales */
@@ -903,6 +1026,13 @@ dialog h3 {
       'machine sales' 1fr
       'printer printer' auto / minmax(21rem, 1fr) minmax(17rem, 22rem);
   }
+  main:has(.plan-area:not([hidden])) {
+    grid-template:
+      'machine dial' auto
+      'machine plan' auto
+      'machine sales' 1fr
+      'printer printer' auto / minmax(21rem, 1fr) minmax(17rem, 22rem);
+  }
   .paper {
     max-height: 36rem;
   }
@@ -944,6 +1074,9 @@ dialog h3 {
     gap: 2rem;
     padding: 0.25rem 1rem 2.5rem;
   }
+  main:has(.plan-area:not([hidden])) {
+    grid-template: 'machine' 'plan' 'dial' 'printer' 'sales' / minmax(0, 1fr);
+  }
   .base {
     top: 7rem;
   }
@@ -954,7 +1087,8 @@ dialog h3 {
   .paper {
     margin-inline: 0.9rem;
   }
-  .dial-area {
+  .dial-area,
+  .plan-area {
     width: min(22.5rem, 100%);
     margin: 0 auto;
   }

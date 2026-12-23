@@ -23,12 +23,20 @@ export interface Charge {
   pix: string
   webhook: string
   resource: Resource
+  /** The Pix Automático authorization this charge belongs to. */
+  authorization?: string
+  /** Debited through an authorization, unlike the first payment, which the customer makes. */
+  recurring?: boolean
 }
+
+/** What a notice can be about. */
+export type Subject = Pick<Charge, 'key' | 'provider' | 'id' | 'webhook'>
 
 export type Outcome = 'sending' | 'scheduled' | 'accepted' | 'warning' | 'failed' | 'lost'
 
 export interface Notice {
   id: number
+  /** The key of the charge, or of the authorization when the notice is about one. */
   charge: string
   provider: Provider
   event: string

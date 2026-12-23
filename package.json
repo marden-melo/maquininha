@@ -1,12 +1,13 @@
 {
   "name": "maquininha",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Mercado Pago e Asaas no seu computador. Aprove, atrase, duplique ou falsifique um Pix e veja como o seu sistema reage.",
   "keywords": [
     "mercado-pago",
     "mercadopago",
     "asaas",
     "pix",
+    "pix-automatico",
     "webhook",
     "checkout-pro",
     "sandbox",

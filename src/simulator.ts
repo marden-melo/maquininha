@@ -1,8 +1,18 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import * as asaas from './asaas.ts'
+import * as automatic from './automatic.ts'
 import * as mercadopago from './mercadopago.ts'
-import type { Charge, Notice, Options, Provider, Resource, Scenario, Status } from './types.ts'
+import type {
+  Charge,
+  Notice,
+  Options,
+  Provider,
+  Resource,
+  Scenario,
+  Status,
+  Subject,
+} from './types.ts'
 
 export const providers = { mercadopago, asaas }
 
@@ -16,6 +26,8 @@ const RULES = {
 }
 
 const MAX_NOTICES = 500
+/** The longest wait a timer accepts, about 24 days. */
+const MAX_TIMER = 2 ** 31 - 1
 
 export type Action = 'pay' | 'refuse' | 'refund' | 'expire' | 'cancel'
 const TARGET: Record<Action, Status> = {
@@ -49,11 +61,14 @@ interface Draft {
 
 export class Simulator extends EventEmitter {
   charges = new Map<string, Charge>()
+  /** Pix Automático. */
+  authorizations = new Map<string, automatic.Authorization>()
   notices: Notice[] = []
   /** Mistakes noticed in the calls the app made. */
   hints: Hint[] = []
   settings: Required<Omit<Options, 'timeoutMs'>> & { timeoutMs: number }
   #timers = new Set<NodeJS.Timeout>()
+  #turns = new Map<string, Promise<Notice[]>>()
   #noticeId = 0
   #closed = false
   #inFlight = new AbortController()
@@ -119,13 +134,85 @@ export class Simulator extends EventEmitter {
     const created = createdNotice(charge)
     this.change(charge, TARGET[action])
     const draft = notice(charge)
-    if (scenario === 'disorder') {
-      return [
-        ...(await this.#send(charge, draft, scenario)),
-        ...(await this.#send(charge, created, scenario)),
-      ]
+    const released = this.#release(charge)
+    const after = scenario === 'disorder' ? [{ key, ...created }] : []
+    return this.#sendAll([{ key, ...draft }, ...after, ...released], scenario)
+  }
+
+  /** Registers a Pix Automático authorization, which waits for the customer to pay its QR Code. */
+  authorize(authorization: automatic.Authorization): Promise<Notice[]> {
+    this.authorizations.set(authorization.key, authorization)
+    const wait = authorization.expiresAt - Date.now()
+    if (wait <= MAX_TIMER) {
+      this.#after(wait, () => {
+        if (authorization.status === 'CREATED') void this.advance(authorization.key, 'expire')
+      })
     }
-    return this.#send(charge, draft, scenario)
+    return this.play(authorization, () => [automatic.authorizationNotice(authorization, 'CREATED')])
+  }
+
+  /** What can still happen to an authorization. */
+  steps(authorization: automatic.Authorization): automatic.Step[] {
+    return automatic.steps(this.scene(authorization))
+  }
+
+  /** Moves an authorization one step on and notifies the app the way the scenario says. */
+  async advance(
+    key: string,
+    step: automatic.Step,
+    scenario: Scenario = 'normal',
+  ): Promise<Notice[]> {
+    const authorization = this.authorizations.get(key)
+    if (!authorization) throw new Error('Autorização não encontrada.')
+    if (!this.steps(authorization).includes(step)) {
+      throw new Error('Não dá para fazer isso com a autorização neste momento.')
+    }
+    return this.play(authorization, (scene) => automatic.play(scene, step), scenario)
+  }
+
+  scene(authorization: automatic.Authorization): automatic.Scene {
+    authorization.today = automatic.later(authorization.today, asaas.day(Date.now()))
+    return { authorization, charges: this.charges }
+  }
+
+  async play(
+    authorization: automatic.Authorization,
+    step: (scene: automatic.Scene) => automatic.Sent[],
+    scenario: Scenario = 'normal',
+  ): Promise<Notice[]> {
+    if (scenario === 'forged') {
+      // Played on a copy, so the API keeps saying that nothing happened.
+      const charges = authorization.charges.map((key) => this.charges.get(key)!)
+      const lies = step({
+        authorization: structuredClone(authorization),
+        charges: new Map(charges.map((charge) => [charge.key, structuredClone(charge)])),
+      })
+      return this.#inTurn(authorization.key, () => this.#sendAll(lies.slice(-1), scenario))
+    }
+    const { last } = authorization
+    const sent = step(this.scene(authorization))
+    authorization.last = sent.at(-1) ?? last
+    this.#changed()
+    if (scenario !== 'disorder') {
+      return this.#inTurn(authorization.key, () => this.#sendAll(sent, scenario))
+    }
+    // A single notice only gets out of order next to the one before it.
+    const before = sent.length === 1 && last ? [again(last)] : []
+    return this.#inTurn(authorization.key, () =>
+      this.#sendAll([...sent.toReversed(), ...before], scenario),
+    )
+  }
+
+  /** A slow app must not get the notices of one step in the middle of the step before. */
+  #inTurn(key: string, send: () => Promise<Notice[]>): Promise<Notice[]> {
+    const turn = (this.#turns.get(key) ?? Promise.resolve([])).then(send)
+    this.#turns.set(key, turn)
+    return turn
+  }
+
+  #release(charge: Charge): automatic.Sent[] {
+    const authorization = this.authorizations.get(charge.authorization ?? '')
+    return authorization ? automatic.release(this.scene(authorization), charge) : []
   }
 
   change(charge: Charge, status: Status, amount = left(charge)): void {
@@ -135,7 +222,10 @@ export class Simulator extends EventEmitter {
 
   /** Used when the app itself changes a charge through the API. */
   notify(charge: Charge): Promise<Notice[]> {
-    return this.#send(charge, providers[charge.provider].notice(charge), 'normal')
+    const draft = { key: charge.key, ...providers[charge.provider].notice(charge) }
+    const send = [draft, ...this.#release(charge)]
+    if (!charge.authorization) return this.#sendAll(send, 'normal')
+    return this.#inTurn(charge.authorization, () => this.#sendAll(send, 'normal'))
   }
 
   resend(id: number): Promise<Notice> {
@@ -145,8 +235,8 @@ export class Simulator extends EventEmitter {
     return this.#attempt({ ...notice, scenario, attempt: 1 })
   }
 
-  /** Marks the notices of a charge as followed by a question to the API. */
-  consulted(charge: Charge): void {
+  /** Marks the notices of a charge or an authorization as followed by a question to the API. */
+  consulted(charge: Subject): void {
     let found = false
     for (const notice of this.notices) {
       if (notice.charge !== charge.key || notice.consulted || notice.outcome === 'lost') continue
@@ -165,6 +255,8 @@ export class Simulator extends EventEmitter {
   reset(): void {
     this.#stop()
     this.charges = new Map()
+    this.authorizations = new Map()
+    this.#turns.clear()
     this.notices = []
     this.hints = []
     this.#changed()
@@ -186,7 +278,7 @@ export class Simulator extends EventEmitter {
     this.emit('change')
   }
 
-  #after(ms: number, run: () => void) {
+  #after(ms: number, run: () => unknown) {
     if (this.#closed) return
     const timer = setTimeout(() => {
       this.#timers.delete(timer)
@@ -197,15 +289,58 @@ export class Simulator extends EventEmitter {
   }
 
   async #sendInOrder(charge: Charge, drafts: Draft[]): Promise<Notice[]> {
+    return this.#sendAll(
+      drafts.map((draft) => ({ key: charge.key, ...draft })),
+      'normal',
+    )
+  }
+
+  /** Sends notices one after the other, each waiting for the answer to the one before. */
+  async #sendAll(drafts: automatic.Sent[], scenario: Scenario): Promise<Notice[]> {
     const sent: Notice[] = []
-    for (const draft of drafts) sent.push(...(await this.#send(charge, draft, 'normal')))
+    if (scenario === 'late') {
+      for (const { key, ...draft } of drafts) {
+        const subject = this.#subject(key)
+        const notice = subject && this.#prepare(subject, draft, scenario)
+        const note = `O aviso sai em ${seconds(this.settings.lateMs)}.`
+        if (notice) sent.push(this.#record({ ...notice, outcome: 'scheduled', note }))
+      }
+      this.#after(this.settings.lateMs, async () => {
+        for (const notice of sent) await this.#deliver(notice)
+      })
+      return sent
+    }
+    for (const { key, ...draft } of drafts) {
+      const subject = this.#subject(key)
+      if (subject) sent.push(...(await this.#send(subject, draft, scenario)))
+    }
     return sent
   }
 
-  async #send(charge: Charge, draft: Draft, scenario: Scenario): Promise<Notice[]> {
+  #subject(key: string): Subject | undefined {
+    return this.charges.get(key) ?? this.authorizations.get(key)
+  }
+
+  async #send(charge: Subject, draft: Draft, scenario: Scenario): Promise<Notice[]> {
+    const notice = this.#prepare(charge, draft, scenario)
+    if (!notice) return []
+    if (scenario === 'lost') {
+      const note = 'O aviso se perdeu. Seu sistema só descobre se consultar a cobrança.'
+      return [this.#record({ ...notice, outcome: 'lost', note })]
+    }
+    // Both copies leave together: that is when a missing lock releases an order twice.
+    const copies = scenario === 'duplicate' ? 2 : 1
+    return Promise.all(Array.from({ length: copies }, () => this.#attempt(notice)))
+  }
+
+  #prepare(
+    charge: Subject,
+    draft: Draft,
+    scenario: Scenario,
+  ): Omit<Notice, 'id' | 'at'> | undefined {
     const url = this.#target(charge)
-    if (!url || this.#gone(charge.key)) return []
-    const notice: Omit<Notice, 'id' | 'at'> = {
+    if (!url || this.#gone(charge.key)) return undefined
+    return {
       charge: charge.key,
       provider: charge.provider,
       event: draft.event,
@@ -220,33 +355,19 @@ export class Simulator extends EventEmitter {
       note: '',
       consulted: false,
     }
-    if (scenario === 'lost') {
-      const note = 'O aviso se perdeu. Seu sistema só descobre se consultar a cobrança.'
-      return [this.#record({ ...notice, outcome: 'lost', note })]
-    }
-    if (scenario === 'late') {
-      const wait = this.settings.lateMs
-      const note = `O aviso sai em ${seconds(wait)}.`
-      const record = this.#record({ ...notice, outcome: 'scheduled', note })
-      this.#after(wait, () => void this.#deliver(record))
-      return [record]
-    }
-    // Both copies leave together: that is when a missing lock releases an order twice.
-    const copies = scenario === 'duplicate' ? 2 : 1
-    return Promise.all(Array.from({ length: copies }, () => this.#attempt(notice)))
   }
 
   /** The simulator was turned off or cleared while something was still on its way. */
   #gone(key: string): boolean {
-    return this.#closed || !this.charges.has(key)
+    return this.#closed || !this.#subject(key)
   }
 
-  #target(charge: Charge): string {
+  #target(charge: Subject): string {
     const url = this.webhookFor(charge)
     return url && charge.provider === 'mercadopago' ? withQuery(url, charge.id) : url
   }
 
-  #headers(charge: Charge, forged: boolean): Record<string, string> {
+  #headers(charge: Subject, forged: boolean): Record<string, string> {
     const { asaasToken, mercadopagoSecret } = this.settings
     if (charge.provider === 'asaas') {
       return { 'asaas-access-token': forged ? 'token-falso-de-outra-pessoa-000000' : asaasToken }
@@ -273,7 +394,7 @@ export class Simulator extends EventEmitter {
   async #deliver(notice: Notice): Promise<Notice> {
     const rules = RULES[notice.provider]
     const limit = this.settings.timeoutMs || rules.timeout
-    const charge = this.charges.get(notice.charge)
+    const charge = this.#subject(notice.charge)
     if (!charge) return notice
     // Read again at the last moment: the address may have changed, and the signature has a time.
     notice.url = this.#target(charge) || notice.url
@@ -323,6 +444,12 @@ export class Simulator extends EventEmitter {
 /** The Mercado Pago signature: an HMAC of the payment, the request and the time. */
 export const sign = (secret: string, id: string, requestId: string, ts: number | string) =>
   createHmac('sha256', secret).update(`id:${id};request-id:${requestId};ts:${ts};`).digest('hex')
+
+/** The same news in a notice of its own, so that the app cannot tell it apart by the id. */
+const again = (draft: automatic.Sent): automatic.Sent => ({
+  ...draft,
+  body: { ...draft.body, id: asaas.eventId() },
+})
 
 /** What was not refunded yet. */
 const left = (charge: Charge) => mercadopago.cents(charge.amount - charge.refunded)
