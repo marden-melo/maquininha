@@ -47,6 +47,30 @@ const NEXT = {
   disorder: 'Os avisos vão sair fora de ordem.',
 }
 
+/** Pix Automático at Asaas: the words for each state, and the colour its dot shares with a sale. */
+const PLAN_STATUS = {
+  CREATED: ['Aguardando', 'waiting'],
+  ACTIVE: ['Ativa', 'paid'],
+  CANCELLED: ['Cancelada', 'cancelled'],
+  REFUSED: ['Recusada', 'refused'],
+  EXPIRED: ['Encerrada', 'cancelled'],
+}
+const FREQUENCY = {
+  WEEKLY: ['por semana', 'Próxima semana'],
+  MONTHLY: ['por mês', 'Próximo mês'],
+  QUARTERLY: ['por trimestre', 'Próximo trimestre'],
+  SEMIANNUALLY: ['por semestre', 'Próximo semestre'],
+  ANNUALLY: ['por ano', 'Próximo ano'],
+}
+const LEAF = {
+  waiting: 'Em aberto',
+  paid: 'Paga',
+  refused: 'Recusada',
+  refunded: 'Estornada',
+  cancelled: 'Removida',
+  expired: 'Vencida',
+}
+
 let state = null
 let selected = null
 let typed = ''
@@ -60,6 +84,11 @@ const clock = (time) => new Date(time).toLocaleTimeString('pt-BR')
 const scenario = () => document.querySelector('[name=scenario]:checked').value
 const provider = () => document.querySelector('[name=provider]:checked').value
 const current = () => state?.charges.find((charge) => charge.key === selected)
+const currentPlan = () => state?.authorizations.find((plan) => plan.key === selected)
+const shortDay = (date) => date.split('-').reverse().slice(0, 2).join('/')
+const fullDay = (date) => date.split('-').reverse().join('/')
+/** The names of Pix Automático are long, and the start is always the same. */
+const shortEvent = (event) => event.replace('PIX_AUTOMATIC_RECURRING_', '')
 
 /** Creates an element. Text always goes through textContent. */
 function h(tag, { dataset, ...props } = {}, ...children) {
@@ -123,8 +152,36 @@ function type(digits) {
 const act = (action) =>
   run(() => send(`charges/${encodeURIComponent(selected)}/${action}`, { scenario: scenario() }))
 
+const advance = (step) =>
+  run(() =>
+    send(`authorizations/${encodeURIComponent(selected)}/${step}`, { scenario: scenario() }),
+  )
+
+function planKeys(plan) {
+  const can = (step) => plan.steps.includes(step)
+  if (plan.status === 'CREATED') {
+    return {
+      red: ['Recusar', () => advance('refuse'), false],
+      yellow: ['Vencer', () => advance('expire'), false],
+      green: ['Aprovar', () => advance('approve'), false],
+    }
+  }
+  const over = plan.finishDate && plan.nextDue > plan.finishDate
+  return {
+    red: ['Recusar', () => advance('fail'), !can('fail')],
+    yellow: ['Tentar de novo', () => advance('retry'), !can('retry')],
+    green: can('pay')
+      ? ['Aprovar', () => advance('pay'), false]
+      : can('next')
+        ? [over ? 'Chegar ao fim' : FREQUENCY[plan.frequency][1], () => advance('next'), false]
+        : ['Nova venda', newSale, false],
+  }
+}
+
 /** What the three coloured keys do right now. */
 function keys() {
+  const plan = currentPlan()
+  if (plan) return planKeys(plan)
   const charge = current()
   if (!charge) {
     return {
@@ -134,7 +191,7 @@ function keys() {
         'Gerar Pix',
         () =>
           run(async () => {
-            const { key } = await send('charges', {
+            const { key } = await send(monthly() ? 'authorizations' : 'charges', {
               amount: Number(typed) / 100,
               provider: provider(),
             })
@@ -174,7 +231,8 @@ function renderMachine() {
   }
   $('new-sale').disabled = !selected && !typed
 
-  const charge = current()
+  const plan = currentPlan()
+  const charge = plan ?? current()
   if (charge) document.querySelector(`[name=provider][value=${charge.provider}]`).checked = true
   const destination = charge ? charge.webhook : state.settings[addressField()]
   const foot = h('p', { className: message ? 'foot bad' : 'foot' })
@@ -183,20 +241,26 @@ function renderMachine() {
     return h('p', { className: text.length > 10 ? 'amount long' : 'amount' }, text)
   }
   if (!charge) {
+    const asaas = provider() === 'asaas'
+    const focused = how.contains(document.activeElement) && document.activeElement
     foot.textContent =
       message ||
-      (destination
-        ? destination.endsWith('/loja-exemplo')
-          ? 'Digite o valor e aperte o verde. Os avisos vão para uma loja de exemplo.'
-          : 'Digite o valor e aperte o verde.'
-        : 'Diga lá em cima para onde mandar os avisos do seu sistema.')
+      (destination && monthly()
+        ? 'O cliente autoriza uma vez, no primeiro Pix, e o banco paga os próximos.'
+        : destination
+          ? destination.endsWith('/loja-exemplo')
+            ? 'Digite o valor e aperte o verde. Os avisos vão para uma loja de exemplo.'
+            : 'Digite o valor e aperte o verde.'
+          : 'Diga lá em cima para onde mandar os avisos do seu sistema.')
     $('screen').replaceChildren(
       line('Nova venda', NAMES[provider()]),
-      h('div', { className: 'body' }, amount(Number(typed || 0) / 100)),
+      h('div', { className: 'body' }, amount(Number(typed || 0) / 100), ...(asaas ? [how] : [])),
       foot,
     )
+    if (focused) focused.focus()
     return
   }
+  if (plan) return renderPlanScreen(plan, foot, amount, destination)
   const waiting = charge.status === 'waiting'
   const partial = charge.status === 'paid' && charge.refunded
   foot.textContent =
@@ -210,28 +274,7 @@ function renderMachine() {
   $('screen').replaceChildren(
     line(NAMES[charge.provider], charge.id),
     waiting && charge.pix
-      ? h(
-          'div',
-          { className: 'with-qr' },
-          h('img', {
-            src: `/_/qr/${encodeURIComponent(charge.key)}`,
-            alt: 'QR Code Pix de teste, sem valor real',
-            width: 120,
-            height: 120,
-          }),
-          h(
-            'div',
-            {},
-            amount(charge.amount),
-            h('p', { className: 'line' }, 'Aguardando o Pix'),
-            h('button', {
-              type: 'button',
-              className: 'copy',
-              textContent: 'Copiar código',
-              onclick: (event) => copy(charge.pix, event.currentTarget),
-            }),
-          ),
-        )
+      ? withQr(charge, amount(charge.amount), 'Aguardando o Pix')
       : h(
           'div',
           { className: 'body' },
@@ -242,13 +285,97 @@ function renderMachine() {
   )
 }
 
+const withQr = ({ key, pix }, amount, label) =>
+  h(
+    'div',
+    { className: 'with-qr' },
+    h('img', {
+      src: `/_/qr/${encodeURIComponent(key)}`,
+      alt: 'QR Code Pix de teste, sem valor real',
+      width: 120,
+      height: 120,
+    }),
+    h(
+      'div',
+      {},
+      amount,
+      h('p', { className: 'line' }, label),
+      h('button', {
+        type: 'button',
+        className: 'copy',
+        textContent: 'Copiar código',
+        onclick: (event) => copy(pix, event.currentTarget),
+      }),
+    ),
+  )
+
+/** On the glass, next to the amount: a single Pix, or one for each month. Only Asaas has it. */
+const how = h(
+  'fieldset',
+  { className: 'how' },
+  h('legend', { className: 'sr' }, 'Quantas vezes cobrar'),
+  ...[
+    ['once', 'Uma vez'],
+    ['monthly', 'Todo mês'],
+  ].map(([value, label]) =>
+    h(
+      'label',
+      {},
+      h('input', {
+        type: 'radio',
+        name: 'how',
+        value,
+        checked: value === 'once',
+        onchange: () => state && renderMachine(),
+      }),
+      label,
+    ),
+  ),
+)
+const monthly = () =>
+  provider() === 'asaas' && how.querySelector('[value=monthly]').checked && !selected
+
+function renderPlanScreen(plan, foot, amount, destination) {
+  const waiting = plan.status === 'CREATED'
+  const last = lastNote(plan)
+  foot.textContent =
+    message ||
+    (!destination
+      ? 'Sem endereço, nenhum aviso sai para o seu sistema.'
+      : plan.steps.length && (waiting || scenario() !== 'normal')
+        ? NEXT[scenario()]
+        : last)
+  const open = scheduledLeaf(plan)
+  const status = open
+    ? `Débito marcado para ${shortDay(open.attempts.at(-1).dueDate)}`
+    : plan.retry
+      ? 'O banco recusou o débito'
+      : `Assinatura ${PLAN_STATUS[plan.status][0].toLowerCase()}`
+  $('screen').replaceChildren(
+    line('Pix Automático', plan.contractId),
+    waiting
+      ? withQr(plan, amount(plan.firstAmount), 'Falta autorizar')
+      : h(
+          'div',
+          { className: 'body' },
+          h('p', { className: 'status' }, status),
+          amount((open ?? plan).amount),
+        ),
+    foot,
+  )
+}
+
+const scheduledLeaf = (plan) =>
+  plan.leaves.find(({ attempts }) => attempts.at(-1)?.status === 'SCHEDULED')
+
 const line = (left, right) =>
   h('p', { className: 'line' }, h('span', {}, left), h('span', {}, right))
 
 function lastNote(charge) {
-  const notice = state.notices.find((item) => item.charge === charge.key)
+  const about = [charge.key, ...(charge.leaves ?? []).map((leaf) => leaf.key)]
+  const notice = state.notices.find((item) => about.includes(item.charge))
   if (!notice) return ''
-  return `${notice.event}: ${result(notice).toLowerCase()}`
+  return `${shortEvent(notice.event)}: ${result(notice).toLowerCase()}`
 }
 
 function result(notice) {
@@ -261,9 +388,14 @@ function result(notice) {
 
 function renderSales() {
   const focused = document.activeElement?.dataset?.key
-  $('sales-empty').hidden = state.charges.length > 0
+  // The charges of a subscription are leaves of its own booklet.
+  const single = state.charges.filter((charge) => !charge.authorization)
+  const sales = [...single, ...state.authorizations].sort((a, b) => b.createdAt - a.createdAt)
+  $('sales-empty').hidden = sales.length > 0
   $('sales').replaceChildren(
-    ...state.charges.map((charge) => {
+    ...sales.map((charge) => {
+      const [label, dot] = PLAN_STATUS[charge.status] ?? [STATUS[charge.status], charge.status]
+      const every = charge.leaves && !charge.varies ? ` ${FREQUENCY[charge.frequency][0]}` : ''
       const button = h(
         'button',
         {
@@ -276,16 +408,15 @@ function renderSales() {
             render()
           },
         },
-        h('b', {}, money(charge.amount)),
-        h(
-          'span',
-          { className: 'state', dataset: { status: charge.status } },
-          STATUS[charge.status],
-        ),
+        h('b', {}, charge.varies ? 'Valor variável' : money(charge.amount) + every),
+        h('span', { className: 'state', dataset: { status: dot } }, label),
         h(
           'small',
           {},
-          [charge.reference || charge.description || charge.id, NAMES[charge.provider]]
+          [
+            charge.reference || charge.description || charge.contractId || charge.id,
+            NAMES[charge.provider],
+          ]
             .filter(Boolean)
             .join(', '),
         ),
@@ -300,12 +431,90 @@ function renderSales() {
       ?.focus()
 }
 
+let printed = { key: null, leaves: 0, content: '' }
+
+/** The booklet of a subscription: one paper leaf for each charge, the latest on top. */
+function renderPlan() {
+  const plan = currentPlan()
+  $('plan').hidden = !plan
+  if (!plan) {
+    printed = { key: null, leaves: 0, content: '' }
+    return
+  }
+  const [every] = FREQUENCY[plan.frequency]
+  const amount = plan.varies ? 'Valor variável, cobrado' : money(plan.amount)
+  const until = plan.finishDate ? ` até ${fullDay(plan.finishDate)}` : ''
+  $('plan-terms').textContent = `${amount} ${every}${until}`
+  $('plan-help').textContent = planHelp(plan)
+  $('plan-cancel').hidden = !plan.steps.includes('cancel')
+  // Each notice brings a new state. An unchanged booklet keeps its scroll and its animation.
+  const content = JSON.stringify(plan.leaves)
+  if (printed.key === plan.key && printed.content === content) return
+  const fresh = printed.key === plan.key && plan.leaves.length > printed.leaves
+  printed = { key: plan.key, leaves: plan.leaves.length, content }
+  $('leaves').hidden = !plan.leaves.length
+  $('leaves').replaceChildren(
+    ...plan.leaves
+      .map((leaf, index) => createLeaf(leaf, index, fresh && index === plan.leaves.length - 1))
+      .reverse(),
+  )
+}
+
+function planHelp(plan) {
+  if (plan.status === 'CREATED') {
+    return 'O cliente autoriza pagando o primeiro QR Code, e o banco dele confirma. No vermelho, o Pix cai mas o banco não confirma.'
+  }
+  if (plan.status === 'REFUSED') {
+    return plan.leaves.length
+      ? 'O primeiro Pix caiu, mas o banco não confirmou. Não libere a assinatura só pelo pagamento.'
+      : 'O QR Code venceu sem pagamento. Crie outra autorização.'
+  }
+  if (plan.status === 'CANCELLED') return 'O que estava agendado caiu. Ela não volta: crie outra.'
+  if (plan.status === 'EXPIRED') return 'Chegou ao último dia. Para continuar, crie outra.'
+  const open = scheduledLeaf(plan)
+  if (open) return 'Aprove ou recuse como se o dia do débito tivesse chegado.'
+  if (plan.retry) {
+    return `Faltou saldo. A próxima tentativa pode ser em ${shortDay(plan.retry)}. São até 3, em 7 dias.`
+  }
+  return 'Seu sistema cria a cobrança de cada ciclo. Aqui, o verde faz isso por ele.'
+}
+
+function createLeaf({ amount, status, dueDate, attempts }, index, fresh) {
+  const latest = attempts.at(-1)
+  const [word, look] =
+    status === 'waiting' && latest?.status === 'SCHEDULED'
+      ? ['Agendada', 'waiting']
+      : status === 'waiting' && latest?.status === 'REFUSED'
+        ? ['Recusada', 'refused']
+        : [LEAF[status], status]
+  const odd = latest?.refusalReason === 'AMOUNT_MISMATCH'
+  return h(
+    'li',
+    { className: fresh ? 'leaf new' : 'leaf' },
+    h('span', { className: 'number' }, h('span', { className: 'sr' }, 'Cobrança '), `${index + 1}`),
+    h(
+      'div',
+      {},
+      h('b', {}, money(amount)),
+      h('p', {}, attempts.length ? `Vence em ${fullDay(dueDate)}` : 'Primeiro Pix, no QR Code'),
+      ...attempts
+        .slice(1)
+        .map((attempt, number) =>
+          h('p', {}, `Tentativa ${number + 1} em ${shortDay(attempt.dueDate)}`),
+        ),
+      ...(odd ? [h('p', {}, 'Valor diferente do combinado')] : []),
+    ),
+    h('span', { className: 'stamp', dataset: { status: look } }, word),
+  )
+}
+
 /** Keeps each printed entry in place, so an open one stays open while others arrive. */
 function renderTape(first) {
   const tape = $('tape')
   const items = [...state.notices, ...state.hints].sort((a, b) => b.id - a.id)
   $('tape-empty').hidden = items.length > 0
-  $('reset').hidden = items.length === 0 && state.charges.length === 0
+  $('reset').hidden =
+    items.length === 0 && state.charges.length === 0 && state.authorizations.length === 0
   const alive = new Set(items.map((item) => item.id))
   for (const [id, entry] of entries) {
     if (alive.has(id)) continue
@@ -330,7 +539,7 @@ function renderTape(first) {
     lastPrinted = null
     return
   }
-  stub.textContent = `${latest.event}\n${result(latest)}\n${SCENARIOS[latest.scenario][0]}, ${clock(latest.at)}`
+  stub.textContent = `${shortEvent(latest.event)}\n${result(latest)}\n${SCENARIOS[latest.scenario][0]}, ${clock(latest.at)}`
   stub.className = latest.outcome === 'failed' ? 'out bad' : 'out'
   if (
     lastPrinted !== latest.id &&
@@ -360,7 +569,9 @@ function createHint(hint) {
 }
 
 function createEntry(notice) {
-  const event = h('span', { className: 'event' }, notice.event)
+  // Long names break after an underscore instead of in the middle of a word.
+  const parts = notice.event.split(/(?<=_)/).flatMap((part) => [part, h('wbr')])
+  const event = h('span', { className: 'event' }, ...parts)
   const outcome = h('span', { className: 'result' })
   const mode = h('span')
   const time = h('span')
@@ -401,13 +612,15 @@ function createEntry(notice) {
     request.textContent = lines.join('\n')
     outcome.textContent = result(item)
     const attempt = item.attempt > 1 ? `, tentativa ${item.attempt}` : ''
-    const charge = state.charges.find(({ key }) => key === item.charge)
+    const plan = state.authorizations.find(({ key }) => key === item.charge)
+    const charge = plan ?? state.charges.find(({ key }) => key === item.charge)
     const amount = charge ? `, ${money(charge.amount)}` : ''
     mode.textContent = SCENARIOS[item.scenario][0] + attempt + amount
     time.textContent = clock(item.at)
     note.textContent = item.note
     note.hidden = !item.note
-    asked.textContent = item.consulted ? 'Seu sistema consultou a cobrança depois do aviso.' : ''
+    const what = plan ? 'autorização' : 'cobrança'
+    asked.textContent = item.consulted ? `Seu sistema consultou a ${what} depois do aviso.` : ''
     asked.hidden = !item.consulted
   }
   return { root, update }
@@ -434,19 +647,29 @@ function render(first = false) {
   renderDial()
   renderMachine()
   renderAddress()
+  renderPlan()
   renderSales()
   renderTape(first)
 }
 
+const keyOf = ({ key }) => key
+/** Steps in which the subscription waits for the customer or the bank. */
+const isDecision = (step) => step === 'approve' || step === 'pay'
+
 function receive(next) {
   const first = !state
-  const known = new Set(state?.charges.map((charge) => charge.key))
+  const known = new Set([...(state?.charges ?? []), ...(state?.authorizations ?? [])].map(keyOf))
   state = next
-  if (selected && !current()) selected = null
+  if (selected && !current() && !currentPlan()) selected = null
   // A charge created by the app shows up on the machine, unless someone is using it.
   const [newest] = state.charges
-  const free = !typed && !busy && !$('exam').open && current()?.status !== 'waiting'
-  if (newest && !known.has(newest.key) && newest.status === 'waiting' && free) selected = newest.key
+  const [plan] = state.authorizations
+  const inUse = current()?.status === 'waiting' || currentPlan()?.steps.some(isDecision)
+  const free = !typed && !busy && !$('exam').open && !inUse
+  if (newest && !known.has(newest.key) && newest.status === 'waiting' && free) {
+    selected = newest.authorization ?? newest.key
+  }
+  if (plan && !known.has(plan.key) && plan.status === 'CREATED' && free) selected = plan.key
   render(first)
 }
 
@@ -531,6 +754,10 @@ for (const button of document.querySelectorAll('[data-digit]')) {
 }
 for (const name of ['red', 'yellow', 'green']) $(name).onclick = () => press(name)
 $('new-sale').onclick = newSale
+$('plan-cancel').onclick = async () => {
+  await advance('cancel')
+  if (!message) $('green').focus()
+}
 $('open-connect').onclick = () => state && showConnect()
 $('open-exam').onclick = () => $('exam').showModal()
 $('reset').onclick = () => run(() => send('reset'))

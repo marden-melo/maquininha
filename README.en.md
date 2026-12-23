@@ -1,6 +1,6 @@
 # maquininha
 
-**Test Pix payments, Checkout Pro and webhooks from Mercado Pago and Asaas on your own machine. No account, no keys, no real money.**
+**Test Pix payments, recurring Pix (Pix Automático), Checkout Pro and webhooks from Mercado Pago and Asaas on your own machine. No account, no keys, no real money.**
 
 [Em português](README.md)
 
@@ -38,6 +38,14 @@ In other languages, point the API address to `http://localhost:4040/v1` (Mercado
 
 Create the preference as usual. Its `init_point` opens a test payment page on your machine, where you pay with Pix, an approved card, a refused card or a boleto. The webhook goes to your `notification_url` and the customer returns to the right `back_urls`, with the same parameters as the real service.
 
+## Recurring Pix with Asaas (Pix Automático)
+
+The customer authorizes once, by paying the first QR Code, and their bank pays the next charges. In the panel, pick Asaas, type an amount, choose `Todo mês` (every month) and create the Pix. The keys then approve or refuse the authorization, move to the next month (`Próximo mês`), approve or refuse that charge and try it again (`Tentar de novo`). Your app receives the events Asaas documents, and the dial breaks them too.
+
+The API covers `/v3/pix/automatic/authorizations`, `/v3/pix/automatic/paymentInstructions` with its `/retries`, and `POST /v3/payments` with `pixAutomaticAuthorizationId`. Only the `MANUAL` mode is here, in which your app creates the charge of each cycle; `SUBSCRIPTION` answers 501.
+
+Two mistakes worth testing: activating the plan on `PAYMENT_RECEIVED`, before `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED`, and waiting for `PAYMENT_RECEIVED` in the following months, when the event is `PAYMENT_CONFIRMED`.
+
 ## Check your webhook
 
 ```bash
@@ -58,6 +66,8 @@ await maquininha.close()
 ```
 
 Actions: `pay`, `refuse`, `refund`, `expire`, `cancel`. Scenarios: `normal`, `duplicate`, `late`, `lost`, `forged`, `disorder`.
+
+For recurring Pix, use `simulator.authorizations` and `simulator.advance(key, step, scenario)`. Steps: `approve`, `refuse` and `expire` for the authorization, then `next`, `pay`, `fail`, `retry` and `cancel`.
 
 ## Limits
 

@@ -1,6 +1,6 @@
 # maquininha
 
-**Teste Pix, Checkout Pro e webhooks do Mercado Pago e do Asaas no seu computador, sem conta, sem chave e sem pagar nada.**
+**Teste Pix, Pix Automático, Checkout Pro e webhooks do Mercado Pago e do Asaas no seu computador, sem conta, sem chave e sem pagar nada.**
 
 [In English](https://github.com/marden-melo/maquininha/blob/main/README.en.md)
 
@@ -73,6 +73,40 @@ Crie a preferência como sempre. O `init_point` abre uma página de pagamento de
 
 No painel você vê a mesma venda e pode atrasar, repetir ou falsificar o aviso do Pix.
 
+## Pix Automático do Asaas
+
+O cliente autoriza uma vez, pagando o primeiro QR Code, e o banco dele paga as próximas cobranças. Aqui você vive meses de uma assinatura em um minuto, com os mesmos eventos que o Asaas documenta.
+
+No painel, escolha Asaas, digite o valor, toque em "Todo mês" e gere o Pix. Depois:
+
+| Tecla          | O que acontece                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| Aprovar        | O cliente paga e o banco confirma: a assinatura fica ativa. Nos outros meses, o débito é pago       |
+| Recusar        | Na autorização, o Pix cai mas o banco não confirma. Nos outros meses, falta saldo                   |
+| Vencer         | Ninguém paga o primeiro QR Code                                                                     |
+| Próximo mês    | Cria a cobrança seguinte e o banco agenda o débito                                                  |
+| Tentar de novo | Marca outra tentativa da cobrança recusada, quando a autorização permite: até 3, em 7 dias corridos |
+
+O link "Cliente cancela no banco" encerra a assinatura e o que estava agendado. O botão giratório vale para tudo isso: dá para repetir, atrasar, perder, falsificar ou embaralhar os avisos de cada passo.
+
+Pelo seu sistema, as chamadas são as mesmas do Asaas:
+
+```
+POST, GET    /v3/pix/automatic/authorizations
+GET, DELETE  /v3/pix/automatic/authorizations/{id}
+GET          /v3/pix/automatic/paymentInstructions
+GET          /v3/pix/automatic/paymentInstructions/{id}
+POST         /v3/pix/automatic/paymentInstructions/{id}/retries
+POST         /v3/payments, com pixAutomaticAuthorizationId
+```
+
+Só o modo `MANUAL` existe aqui, em que o seu sistema cria a cobrança de cada ciclo. `paymentCreationMode: "SUBSCRIPTION"` responde 501.
+
+Dois erros que vale testar:
+
+- Liberar a assinatura no `PAYMENT_RECEIVED`. O primeiro Pix pode cair sem o banco confirmar a autorização. Espere o `PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED`.
+- Esperar `PAYMENT_RECEIVED` nos meses seguintes. O débito pago chega como `PAYMENT_CONFIRMED`.
+
 ## A prova do webhook
 
 ```bash
@@ -109,13 +143,24 @@ await maquininha.close()
 
 Ações: `pay`, `refuse`, `refund`, `expire`, `cancel`. Avisos: `normal`, `duplicate`, `late`, `lost`, `forged`, `disorder`.
 
+No Pix Automático, use as autorizações:
+
+```js
+const [assinatura] = maquininha.simulator.authorizations.values()
+await maquininha.simulator.advance(assinatura.key, 'approve')
+await maquininha.simulator.advance(assinatura.key, 'next')
+await maquininha.simulator.advance(assinatura.key, 'pay', 'duplicate')
+```
+
+Passos: `approve`, `refuse` e `expire` na autorização; `next`, `pay`, `fail`, `retry` e `cancel` depois que ela fica ativa.
+
 ## O que ela simula
 
 **Mercado Pago:** criar, consultar, buscar e cancelar pagamentos, estorno total e parcial, `X-Idempotency-Key`, tokens de cartão com os nomes de teste oficiais (`APRO`, `FUND`, `SECU`...) e avisos com `x-signature`, conferidos com o validador da biblioteca oficial. No Checkout Pro: criar, consultar e alterar preferências, página de pagamento, `back_urls`, `auto_return`, vencimento, frete e tipos de pagamento excluídos.
 
-**Asaas:** clientes, cobranças (Pix, boleto e cartão), QR Code, estorno, exclusão, recebimento em dinheiro, confirmação do sandbox e avisos com `asaas-access-token`.
+**Asaas:** clientes, cobranças (Pix, boleto e cartão), QR Code, estorno, exclusão, recebimento em dinheiro, confirmação do sandbox e avisos com `asaas-access-token`. No Pix Automático: autorizações, instruções de pagamento e retentativas.
 
-O que ainda não existe aqui responde 501 com o nome da rota. Orders, `merchant_orders`, assinaturas, captura posterior e o parcelamento do Asaas estão nessa lista. Campos que ela não conhece são ignorados.
+O que ainda não existe aqui responde 501 com o nome da rota. Orders, `merchant_orders`, as assinaturas de `/v3/subscriptions`, captura posterior e o parcelamento do Asaas estão nessa lista. Campos que ela não conhece são ignorados.
 
 ### Um erro comum que ela aponta
 
@@ -132,6 +177,19 @@ A maquininha segue a documentação pública. Estas são as diferenças que conh
 - O formato das mensagens de erro do Mercado Pago, e a resposta a uma chave repetida com dados novos.
 - O tempo que o Asaas espera por uma resposta: 10 segundos.
 - O Asaas diz em uma página que aceita qualquer resposta 2xx e em outra que aceita só 200. Ela mostra "atenção" quando vem outro 2xx.
+
+No Pix Automático, a documentação do Asaas deixa estes pontos em aberto, e a maquininha supõe:
+
+- Uma cobrança recusada gera `PAYMENT_OVERDUE`: na hora, sem retentativas; com elas, depois da última ou quando o ciclo vira.
+- O banco aceita todo agendamento, menos quando o valor é diferente do `value` da autorização (`AMOUNT_MISMATCH`).
+- Uma cobrança criada fora do prazo de 2 a 10 dias úteis antes do vencimento é aceita, com um alerta na bobina. A conta ignora feriados.
+- A retentativa precisa de uma data depois da tentativa anterior, e aceita o id de qualquer instrução recusada daquela cobrança.
+- Remover a cobrança cancela a instrução dela. Cancelar a autorização não muda a cobrança em aberto.
+- Só dá para cancelar pela API uma autorização ativa, e o motivo fica `REQUESTED_BY_RECEIVER_USER`.
+- O aviso de instrução traz o objeto completo da API. O exemplo da documentação mostra só uma parte.
+- As mensagens e os códigos de erro, menos o de retentativa não permitida.
+
+E simplifica: o banco responde ao agendamento na hora, os meses passam quando você manda, sem relógio, e não há os limites de horário (22h e 23h59), a tentativa extra do banco no mesmo dia, o evento de elegibilidade nem o split. O QR Code é um Pix comum de teste.
 
 Ela também não cobra taxas. Antes de vender de verdade, faça um teste no ambiente oficial do serviço.
 

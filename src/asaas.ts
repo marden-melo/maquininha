@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
+import * as automatic from './automatic.ts'
 import { cents, type ApiRequest } from './mercadopago.ts'
 import { pixCode, qrPng } from './pix.ts'
 import type { Simulator } from './simulator.ts'
@@ -14,10 +15,10 @@ import {
 
 /** Asaas answers in Brasília time, without an offset. */
 const local = (time: number) => new Date(time - 3 * 3_600_000).toISOString()
-const day = (time: number) => local(time).slice(0, 10)
-const moment = (time: number) => local(time).slice(0, 19).replace('T', ' ')
+export const day = (time: number) => local(time).slice(0, 10)
+export const moment = (time: number) => local(time).slice(0, 19).replace('T', ' ')
 
-const fail = (status: number, code: string, description: string) =>
+export const fail = (status: number, code: string, description: string) =>
   new ApiError(status, { errors: [{ code, description }] })
 
 const newId = (prefix: string, size = 8) => prefix + randomBytes(size).toString('hex')
@@ -50,7 +51,7 @@ function documentOf(value: unknown): Resource {
 }
 
 /** Rejects days that do not exist, such as 2099-02-31. */
-function isDay(value: unknown): value is string {
+export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const time = Date.parse(value)
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value)
@@ -150,17 +151,20 @@ export function createCharge(input: Resource): Charge {
   }
 }
 
+/** Asaas confirms these first and hands the money over later. The rest is received at once. */
+const confirms = (charge: Charge) => charge.method === 'card' || Boolean(charge.recurring)
+
 export function change(charge: Charge, status: Status, amount: number): void {
   const { resource } = charge
   const today = day(Date.now())
   charge.status = status
   if (status === 'paid') {
-    const card = charge.method === 'card'
-    resource['status'] = card ? 'CONFIRMED' : 'RECEIVED'
+    const later = confirms(charge)
+    resource['status'] = later ? 'CONFIRMED' : 'RECEIVED'
     resource['confirmedDate'] = today
     resource['clientPaymentDate'] = today
     if (resource['billingType'] === 'UNDEFINED') resource['billingType'] = 'PIX'
-    if (!card) {
+    if (!later) {
       resource['paymentDate'] = today
       resource['creditDate'] = today
     }
@@ -182,10 +186,12 @@ export function change(charge: Charge, status: Status, amount: number): void {
   }
 }
 
+export const eventId = () => `${newId('evt_', 16)}&${randomInt(1_000_000)}`
+
 const envelope = (event: string, charge: Charge) => ({
   event,
   body: {
-    id: `${newId('evt_', 16)}&${randomInt(1_000_000)}`,
+    id: eventId(),
     event,
     dateCreated: moment(Date.now()),
     payment: structuredClone(charge.resource),
@@ -202,7 +208,7 @@ export function notice(charge: Charge) {
   if (charge.status === 'paid' && charge.refunded) {
     return envelope('PAYMENT_PARTIALLY_REFUNDED', charge)
   }
-  if (charge.status === 'paid' && charge.method === 'card') {
+  if (charge.status === 'paid' && confirms(charge)) {
     return envelope('PAYMENT_CONFIRMED', charge)
   }
   return envelope(EVENTS[charge.status], charge)
@@ -223,16 +229,16 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
     .replace(/^\/v3/, '')
     .split('/')
 
+  if (collection === 'pix' && id === 'automatic') {
+    return automatic.handle(simulator, request, request.path.split('/').slice(4))
+  }
   if (collection === 'customers') return handleCustomer(simulator, request, id)
   const sandbox = collection === 'sandbox' && id === 'payment' && extra === 'confirm'
   if (collection !== 'payments' && !sandbox) return undefined
 
   if (!id && method === 'POST') {
-    // Ids from an earlier run are welcome: the simulator forgets everything when it stops.
-    const customer = String(body['customer'])
-    if (!customersOf(simulator).has(customer) && !/^cus_\d{6,}$/.test(customer)) {
-      throw fail(400, 'invalid_customer', 'Customer inválido ou não informado.')
-    }
+    checkCustomer(simulator, body['customer'])
+    if (body['pixAutomaticAuthorizationId']) return automatic.handleCharge(simulator, body)
     const charge = createCharge(body)
     void simulator.add(charge)
     return [200, charge.resource]
@@ -310,6 +316,13 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
   return undefined
 }
 
+/** Ids from an earlier run are welcome: the simulator forgets everything when it stops. */
+export function checkCustomer(simulator: Simulator, value: unknown): void {
+  const customer = String(value)
+  if (customersOf(simulator).has(customer) || /^cus_\d{6,}$/.test(customer)) return
+  throw fail(400, 'invalid_customer', 'Customer inválido ou não informado.')
+}
+
 function customersOf(simulator: Simulator): Map<string, Resource> {
   let all = customers.get(simulator)
   if (!all) customers.set(simulator, (all = new Map()))
@@ -357,7 +370,7 @@ function handleCustomer(
   return undefined
 }
 
-function list(items: Resource[], query: URLSearchParams, filters: string[]): Resource {
+export function list(items: Resource[], query: URLSearchParams, filters: string[]): Resource {
   const found = items.filter((item) =>
     filters.every((key) => !query.has(key) || String(item[key]) === query.get(key)),
   )

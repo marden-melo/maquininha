@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { isIP, type AddressInfo } from 'node:net'
 import * as asaas from './asaas.ts'
+import * as automatic from './automatic.ts'
 import { check } from './check.ts'
 import * as checkout from './checkout.ts'
 import * as mercadopago from './mercadopago.ts'
@@ -187,7 +188,8 @@ async function panelApi(
   if (path === 'state' && method === 'GET') return json(response, 200, snapshot(simulator))
   if (path === 'events' && method === 'GET') return stream(simulator, response)
   if (path.startsWith('qr/') && method === 'GET') {
-    const charge = simulator.charges.get(decodeURIComponent(path.slice(3)))
+    const key = decodeURIComponent(path.slice(3))
+    const charge = simulator.charges.get(key) ?? simulator.authorizations.get(key)
     if (!charge?.pix) return json(response, 404, { message: 'Não encontrado.' })
     response.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-cache' })
     return void response.end(Buffer.from(qrPng(charge.pix), 'base64'))
@@ -209,10 +211,19 @@ async function panelApi(
       void simulator.add(charge)
       return json(response, 201, { key: charge.key })
     }
+    const scenario = SCENARIOS.includes(body['scenario'] as Scenario)
+      ? (body['scenario'] as Scenario)
+      : 'normal'
+    if (what === 'authorizations' && !id) {
+      const authorization = sampleAuthorization(body)
+      void simulator.authorize(authorization)
+      return json(response, 201, { key: authorization.key })
+    }
+    if (what === 'authorizations' && automatic.STEPS.includes(action as automatic.Step)) {
+      void (await settled(simulator.advance(id, action as automatic.Step, scenario)))
+      return json(response, 202, {})
+    }
     if (what === 'charges' && ACTIONS.includes(action as Action)) {
-      const scenario = SCENARIOS.includes(body['scenario'] as Scenario)
-        ? (body['scenario'] as Scenario)
-        : 'normal'
       void (await settled(simulator.act(id, action as Action, scenario)))
       return json(response, 202, {})
     }
@@ -255,13 +266,33 @@ function settled(task: Promise<unknown>): Promise<unknown> {
   return Promise.race([task, new Promise((resolve) => setImmediate(resolve))])
 }
 
-export function sample(simulator: Simulator, body: Resource) {
+function amountOf(body: Resource): number {
   const amount = Number(body['amount'] ?? 49.9)
-  const description = text(body['description']) || 'Pedido de teste'
   if (!(amount > 0) || amount > 1_000_000) throw new Error('Informe um valor maior que zero.')
+  return mercadopago.cents(amount)
+}
+
+/** A monthly plan, with the retries turned on so that the panel can show them. */
+export function sampleAuthorization(body: Resource): automatic.Authorization {
+  const value = amountOf(body)
+  return automatic.createAuthorization({
+    frequency: 'MONTHLY',
+    contractId: `TESTE-${Date.now()}`,
+    startDate: asaas.day(Date.now()),
+    customerId: 'cus_000000000001',
+    description: 'Assinatura de teste',
+    value,
+    retryPolicy: 'ALLOW_THREE_IN_SEVEN_DAYS',
+    immediateQrCode: { expirationSeconds: 3600, originalValue: value },
+  })
+}
+
+export function sample(simulator: Simulator, body: Resource) {
+  const amount = amountOf(body)
+  const description = text(body['description']) || 'Pedido de teste'
   if (body['provider'] !== 'asaas') {
     return mercadopago.createCharge({
-      transaction_amount: mercadopago.cents(amount),
+      transaction_amount: amount,
       payment_method_id: 'pix',
       description,
       external_reference: text(body['reference']),
@@ -272,7 +303,7 @@ export function sample(simulator: Simulator, body: Resource) {
   return asaas.createCharge({
     customer: 'cus_000000000001',
     billingType: 'PIX',
-    value: mercadopago.cents(amount),
+    value: amount,
     dueDate: today,
     description,
     externalReference: text(body['reference']),
@@ -302,9 +333,53 @@ export function snapshot(simulator: Simulator) {
         createdAt: charge.createdAt,
         pix: charge.pix,
         webhook: simulator.webhookFor(charge),
+        authorization: charge.authorization,
       })),
+    authorizations: [...simulator.authorizations.values()]
+      .slice(-MAX_SHOWN)
+      .reverse()
+      .map((authorization) => view(simulator, authorization)),
     notices: simulator.notices.slice(-MAX_SHOWN).reverse(),
     hints: simulator.hints.toReversed(),
+  }
+}
+
+/** An authorization as the panel draws it: one leaf for each charge. */
+function view(simulator: Simulator, authorization: automatic.Authorization) {
+  const { key, provider, id, status, frequency, firstAmount, pix, createdAt } = authorization
+  const { contractId, description, finishDate } = authorization.resource
+  const scene = simulator.scene(authorization)
+  const active = status === 'ACTIVE'
+  return {
+    key,
+    provider,
+    id,
+    status,
+    frequency,
+    amount: authorization.amount ?? firstAmount,
+    varies: authorization.amount === null,
+    firstAmount,
+    contractId,
+    description,
+    finishDate,
+    pix,
+    createdAt,
+    webhook: simulator.webhookFor(authorization),
+    steps: simulator.steps(authorization),
+    nextDue: active ? automatic.nextDue(scene) : null,
+    retry: active ? automatic.retryable(scene)?.dueDate : null,
+    leaves: authorization.charges.map((charge) => {
+      const { amount, status, resource } = simulator.charges.get(charge)!
+      return {
+        key: charge,
+        amount,
+        status,
+        dueDate: resource['dueDate'],
+        attempts: authorization.instructions
+          .filter((item) => item.charge === charge)
+          .map(({ dueDate, status, refusalReason }) => ({ dueDate, status, refusalReason })),
+      }
+    }),
   }
 }
 

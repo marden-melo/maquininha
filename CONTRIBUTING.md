@@ -33,6 +33,7 @@ node src/cli.ts
 | `src/mercadopago.ts` | As rotas de pagamento do Mercado Pago                        |
 | `src/checkout.ts`    | O Checkout Pro                                               |
 | `src/asaas.ts`       | As rotas do Asaas                                            |
+| `src/automatic.ts`   | O Pix Automático do Asaas                                    |
 | `src/server.ts`      | O servidor, o painel e a proteção contra outros sites        |
 | `src/register.ts`    | Desvia as chamadas do seu sistema para a maquininha          |
 | `src/check.ts`       | A prova do webhook                                           |
