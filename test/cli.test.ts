@@ -26,7 +26,8 @@ test('turns on, shows the addresses and turns off', async () => {
   assert.match(result.out, /Painel +http:\/\/localhost:\d+/)
   assert.match(result.out, /http:\/\/localhost:3000\/aviso/)
   child.kill('SIGTERM')
-  assert.equal((await done).code, 0)
+  // On Windows a program cannot ask another one to finish: kill() ends it at once, with no code.
+  assert.equal((await done).code, process.platform === 'win32' ? null : 0)
 })
 
 test('the exam fails when the webhook fails', async () => {
