@@ -160,7 +160,7 @@ Faltou uma rota, um serviço ou um jeito de o aviso dar errado? [Abra uma issue]
 
 ## Apoiar
 
-A maquininha é grátis e vai continuar assim. Se ela economizou o seu tempo, você pode [apoiar com qualquer valor](https://link.mercadopago.com.br/hangup) pelo Mercado Pago ou deixar uma estrela, para que mais gente a encontre.
+A maquininha é grátis e vai continuar assim. Se ela economizou o seu tempo, você pode [apoiar pelo Mercado Pago](https://link.mercadopago.com.br/hangup), com qualquer valor, ou pelo [GitHub Sponsors](https://github.com/sponsors/marden-melo), que aceita gente de qualquer país. Também ajuda deixar uma estrela, para que mais gente a encontre.
 
 ## Licença
 

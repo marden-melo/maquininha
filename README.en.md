@@ -61,4 +61,6 @@ Actions: `pay`, `refuse`, `refund`, `expire`, `cancel`. Scenarios: `normal`, `du
 
 It follows the public documentation and makes a few assumptions where the docs are silent; the [Portuguese README](README.md#onde-ela-pode-ser-diferente-do-serviço-real) lists them. Unsupported routes answer 501. Run a final test in the provider's own sandbox before going live.
 
+If it saved you some time, you can [support it on GitHub Sponsors](https://github.com/sponsors/marden-melo), from any country.
+
 Needs Node 22.18 or newer. MIT licensed. Independent project, not affiliated with Mercado Pago or Asaas.

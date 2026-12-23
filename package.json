@@ -23,7 +23,10 @@
     "url": "git+https://github.com/marden-melo/maquininha.git"
   },
   "bugs": "https://github.com/marden-melo/maquininha/issues",
-  "funding": "https://link.mercadopago.com.br/hangup",
+  "funding": [
+    "https://github.com/sponsors/marden-melo",
+    "https://link.mercadopago.com.br/hangup"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
