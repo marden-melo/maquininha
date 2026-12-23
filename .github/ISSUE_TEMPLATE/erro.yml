@@ -1,0 +1,25 @@
+name: Algo deu errado
+description: A maquininha travou ou se comportou de um jeito que você não esperava
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu?
+      description: Conte o que você fez e o que apareceu. Tire chaves de acesso e dados de clientes.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: O que você esperava?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versões
+      description: maquininha, Node.js e o seu sistema
+      placeholder: maquininha 0.1.0, Node.js 24, Windows 11
+    validations:
+      required: true

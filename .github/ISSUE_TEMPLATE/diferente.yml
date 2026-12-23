@@ -1,0 +1,23 @@
+name: O serviço real faz diferente
+description: O Mercado Pago ou o Asaas responde de outro jeito, ou falta uma rota
+labels: [fidelidade]
+body:
+  - type: textarea
+    id: real
+    attributes:
+      label: Como o serviço real faz?
+      description: Um link da documentação ou uma resposta de verdade, sem chaves e sem dados de clientes
+    validations:
+      required: true
+  - type: textarea
+    id: here
+    attributes:
+      label: Como a maquininha faz hoje?
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Quer fazer essa mudança?
+      options:
+        - label: Sim, pode deixar comigo

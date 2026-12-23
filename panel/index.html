@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>maquininha</title>
+    <meta name="theme-color" content="#dfe2e5" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/panel.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>maquininha</h1>
+      <form class="address" id="address">
+        <label for="webhook">Avisos vão para</label>
+        <input
+          id="webhook"
+          name="webhook"
+          inputmode="url"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="http://localhost:3000/webhook"
+        />
+        <button type="submit" hidden>Salvar</button>
+      </form>
+      <nav class="tools" aria-label="Ferramentas">
+        <button type="button" class="pill" id="open-connect" aria-label="Ligar meu sistema">
+          Ligar<span class="wide">&nbsp;meu sistema</span>
+        </button>
+        <button type="button" class="pill dark" id="open-exam" aria-label="Fazer a prova">
+          <span class="wide">Fazer a&nbsp;</span><span class="exam-word">prova</span>
+        </button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="machine-area" aria-label="Maquininha">
+        <div class="base" aria-hidden="true"></div>
+        <div class="stub" aria-hidden="true"><p id="stub"></p></div>
+        <div class="machine">
+          <div class="slot" aria-hidden="true"></div>
+          <div class="screen" id="screen" aria-live="polite"></div>
+
+          <fieldset class="switch">
+            <legend class="sr">Serviço da próxima venda</legend>
+            <label
+              ><input type="radio" name="provider" value="mercadopago" checked />Mercado Pago</label
+            >
+            <label><input type="radio" name="provider" value="asaas" />Asaas</label>
+          </fieldset>
+
+          <div class="keys" id="keys">
+            <button type="button" data-digit="1">1</button>
+            <button type="button" data-digit="2">2</button>
+            <button type="button" data-digit="3">3</button>
+            <button type="button" data-digit="4">4</button>
+            <button type="button" data-digit="5">5</button>
+            <button type="button" data-digit="6">6</button>
+            <button type="button" data-digit="7">7</button>
+            <button type="button" data-digit="8">8</button>
+            <button type="button" data-digit="9">9</button>
+            <button type="button" class="soft" id="new-sale">Voltar</button>
+            <button type="button" data-digit="0">0</button>
+            <button type="button" data-digit="00">00</button>
+            <button type="button" class="red" id="red">Limpar</button>
+            <button type="button" class="yellow" id="yellow">Corrigir</button>
+            <button type="button" class="green" id="green">Gerar Pix</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="dial-area" aria-labelledby="dial-title">
+        <h2 id="dial-title">Como o aviso chega</h2>
+        <div class="dial" id="dial" role="radiogroup" aria-labelledby="dial-title">
+          <label style="--row: 1; --col: 1"
+            ><input type="radio" name="scenario" value="normal" checked />Normal</label
+          >
+          <label style="--row: 2; --col: 1"
+            ><input type="radio" name="scenario" value="duplicate" />Repetido</label
+          >
+          <label style="--row: 3; --col: 1"
+            ><input type="radio" name="scenario" value="late" />Atrasado</label
+          >
+          <label style="--row: 1; --col: 3"
+            ><input type="radio" name="scenario" value="lost" />Perdido</label
+          >
+          <label style="--row: 2; --col: 3"
+            ><input type="radio" name="scenario" value="forged" />Falso</label
+          >
+          <label style="--row: 3; --col: 3"
+            ><input type="radio" name="scenario" value="disorder" />Fora de ordem</label
+          >
+          <div class="knob" aria-hidden="true">
+            <svg viewBox="0 0 200 200" class="ticks"><g id="ticks"></g></svg>
+            <span class="cap" id="cap"></span>
+          </div>
+        </div>
+        <p class="dial-help" id="dial-help" aria-live="polite"></p>
+      </section>
+
+      <section class="sales" aria-labelledby="sales-title">
+        <h2 id="sales-title">Vendas</h2>
+        <ul id="sales"></ul>
+        <p class="empty" id="sales-empty">
+          Digite um valor na maquininha, ou crie a cobrança pelo seu sistema: ela aparece aqui.
+        </p>
+      </section>
+
+      <section class="printer" aria-labelledby="tape-title">
+        <div class="printer-head">
+          <h2 id="tape-title">Bobina de avisos</h2>
+          <button type="button" class="link" id="reset" hidden>Apagar tudo</button>
+        </div>
+        <div class="mouth" aria-hidden="true"></div>
+        <div class="paper" id="paper" tabindex="0" role="log" aria-labelledby="tape-title">
+          <ol id="tape"></ol>
+          <p class="empty" id="tape-empty">
+            Papel em branco. Cada aviso enviado ao seu sistema sai impresso aqui, com a resposta que
+            ele deu.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="exam" aria-labelledby="exam-title">
+      <h2 id="exam-title">Prova do webhook</h2>
+      <p>
+        A maquininha cria quatro cobranças de teste e manda os avisos que mais derrubam integrações:
+        um falso, um repetido e um fora de ordem.
+      </p>
+      <div class="exam-actions">
+        <button type="button" class="pill dark" data-exam="mercadopago">Mercado Pago</button>
+        <button type="button" class="pill dark" data-exam="asaas">Asaas</button>
+      </div>
+      <div id="exam-result" aria-live="polite"></div>
+      <button type="button" class="pill" data-close>Fechar</button>
+    </dialog>
+
+    <dialog id="connect" aria-labelledby="connect-title">
+      <h2 id="connect-title">Ligar meu sistema</h2>
+      <div id="connect-body"></div>
+      <button type="button" class="pill" data-close>Fechar</button>
+    </dialog>
+
+    <p class="offline" id="offline" role="alert" hidden>
+      A maquininha foi desligada. Rode <code>npx maquininha</code> no terminal para ligar de novo.
+    </p>
+    <noscript>O painel precisa de JavaScript para funcionar.</noscript>
+    <script type="module" src="/panel.js"></script>
+  </body>
+</html>

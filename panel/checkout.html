@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pagamento de teste</title>
+    <meta name="theme-color" content="#dfe2e5" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/panel.css" />
+    <link rel="stylesheet" href="/checkout.css" />
+  </head>
+  <body>
+    <main class="checkout">
+      <h1>maquininha</h1>
+      <p class="notice">
+        Pagamento de teste. Aqui você faz o papel do cliente, e nenhum dinheiro sai de lugar algum.
+      </p>
+      <section class="slip" aria-labelledby="order-title">
+        <h2 id="order-title">Seu pedido</h2>
+        <dl id="order"></dl>
+      </section>
+      <section id="step" aria-live="polite" tabindex="-1"></section>
+      <noscript>Esta página precisa de JavaScript para funcionar.</noscript>
+    </main>
+    <script type="module" src="/checkout.js"></script>
+  </body>
+</html>

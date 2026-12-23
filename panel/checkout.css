@@ -1,0 +1,104 @@
+.checkout {
+  display: block;
+  max-width: 27rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+.notice {
+  margin-top: 0.35rem;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+/* The order, printed on the same paper the notices come out on. */
+.slip {
+  margin: 1.5rem 0;
+  padding: 1.35rem 1.35rem 1.9rem;
+  background: var(--paper);
+  filter: drop-shadow(4px 8px 12px var(--shade));
+  font-family: var(--mono);
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 12px 6px
+      repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 6px) no-repeat;
+}
+.slip h2 {
+  font-family: var(--sans);
+}
+.slip dl {
+  margin-top: 0.8rem;
+}
+.slip div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+.slip dt {
+  overflow-wrap: anywhere;
+}
+.slip dd {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.slip .total {
+  margin-top: 0.5rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed #9aa1a9;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+#step {
+  outline: 0;
+}
+#step h2 {
+  margin-bottom: 0.75rem;
+}
+#step > p {
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.choices {
+  display: grid;
+  gap: 0.75rem;
+}
+.choices .pill,
+.choices a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.1rem;
+  text-decoration: none;
+  white-space: normal;
+}
+.choices a {
+  color: inherit;
+}
+.choices a.dark {
+  color: #fff;
+}
+.pill.pay {
+  background: var(--green);
+  color: #fff;
+}
+.qr {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0 1.25rem;
+}
+.qr img {
+  width: 12.5rem;
+  height: 12.5rem;
+  border-radius: 12px;
+  image-rendering: pixelated;
+}
+#step .choices {
+  margin-top: 1.1rem;
+}
+#step > p.error {
+  margin-top: 0.9rem;
+  color: #a5281f;
+  font-weight: 500;
+}
