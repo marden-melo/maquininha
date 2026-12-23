@@ -47,6 +47,51 @@ const events = (id: string) =>
     )
     .filter((body) => body.payment.id === id)
 
+test('a customer has a CPF or a CNPJ, with or without letters', async () => {
+  for (const [cpfCnpj, saved, personType] of [
+    ['12ABC34501DE35', '12ABC34501DE35', 'JURIDICA'],
+    ['12.ABC.345/01DE-35', '12ABC34501DE35', 'JURIDICA'],
+    ['11.222.333/0001-81', '11222333000181', 'JURIDICA'],
+    ['11222333000181', '11222333000181', 'JURIDICA'],
+    ['123.456.789-09', '12345678909', 'FISICA'],
+    ['12345678909', '12345678909', 'FISICA'],
+  ]) {
+    const { status, body } = await call('POST', '/customers', { name: 'Empresa Teste', cpfCnpj })
+    assert.deepEqual(
+      [status, body['cpfCnpj'], body['personType']],
+      [200, saved, personType],
+      cpfCnpj,
+    )
+  }
+  // Too short, too long, letters in a CPF and letters as check digits.
+  for (const cpfCnpj of ['12ABC34501DE3', '12ABC34501DE355', '123ABC78909', '12ABC34501DEAB']) {
+    const { status, body } = await call('POST', '/customers', { name: 'Empresa Teste', cpfCnpj })
+    assert.equal(status, 400, cpfCnpj)
+    assert.equal(
+      (body['errors'] as unknown as { code: string }[])[0]!.code,
+      'invalid_cpfCnpj',
+      cpfCnpj,
+    )
+  }
+})
+
+test('updating a customer checks the document as creating one does', async () => {
+  const { body } = await call('POST', '/customers', { name: 'Ana', cpfCnpj: '12345678909' })
+  const path = `/customers/${body['id']}`
+
+  const renamed = await call('PUT', path, { name: 'Ana Souza' })
+  assert.deepEqual([renamed.status, renamed.body['cpfCnpj']], [200, '12345678909'])
+
+  assert.equal((await call('PUT', path, { name: 'Outra', cpfCnpj: 'x' })).status, 400)
+  assert.equal((await call('GET', path)).body['name'], 'Ana Souza')
+
+  const company = await call('PUT', path, { cpfCnpj: '12.ABC.345/01DE-35' })
+  assert.deepEqual(
+    [company.status, company.body['cpfCnpj'], company.body['personType']],
+    [200, '12ABC34501DE35', 'JURIDICA'],
+  )
+})
+
 test('a Pix goes from created to received', async () => {
   const { id, status } = await charge()
   assert.equal(status, 'PENDING')

@@ -37,6 +37,18 @@ const EVENTS: Record<Status, string> = {
   expired: 'PAYMENT_OVERDUE',
 }
 
+/** A CPF has 11 digits. A CNPJ has 12 digits or capital letters, then 2 check digits. */
+const DOCUMENT = /^(?:\d{11}|[\dA-Z]{12}\d{2})$/
+
+/** The document without its punctuation, and the kind of person it belongs to. */
+function documentOf(value: unknown): Resource {
+  const cpfCnpj = String(value ?? '').replace(/[^\dA-Za-z]/g, '')
+  if (!DOCUMENT.test(cpfCnpj)) {
+    throw fail(400, 'invalid_cpfCnpj', 'O CPF ou CNPJ informado é inválido.')
+  }
+  return { cpfCnpj, personType: cpfCnpj.length === 11 ? 'FISICA' : 'JURIDICA' }
+}
+
 /** Rejects days that do not exist, such as 2099-02-31. */
 function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -318,10 +330,7 @@ function handleCustomer(
   }
   if (!id && method === 'POST') {
     if (!body['name']) throw fail(400, 'invalid_name', 'O campo name deve ser informado.')
-    const document = String(body['cpfCnpj'] ?? '').replace(/\D/g, '')
-    if (document.length !== 11 && document.length !== 14) {
-      throw fail(400, 'invalid_cpfCnpj', 'O CPF ou CNPJ informado é inválido.')
-    }
+    const document = documentOf(body['cpfCnpj'])
     const customer: Resource = {
       object: 'customer',
       id: `cus_${String(randomInt(1_000_000_000)).padStart(12, '0')}`,
@@ -332,8 +341,7 @@ function handleCustomer(
       externalReference: null,
       notificationDisabled: false,
       ...body,
-      cpfCnpj: document,
-      personType: document.length === 11 ? 'FISICA' : 'JURIDICA',
+      ...document,
       deleted: false,
     }
     all.set(String(customer['id']), customer)
@@ -342,7 +350,10 @@ function handleCustomer(
   const customer = all.get(id)
   if (!customer) throw new ApiError(404, {})
   if (method === 'GET') return [200, customer]
-  if (method === 'PUT' || method === 'POST') return [200, Object.assign(customer, body, { id })]
+  if (method === 'PUT' || method === 'POST') {
+    const document = 'cpfCnpj' in body ? documentOf(body['cpfCnpj']) : {}
+    return [200, Object.assign(customer, body, document, { id })]
+  }
   return undefined
 }
 
