@@ -61,6 +61,11 @@ async function main(args: string[]): Promise<number> {
     throw new UsageError(`A porta ${port} está ocupada. Escolha outra com --porta ${port + 1}.`)
   })
   const { settings } = machine.simulator
+  // Before the message that says how to turn it off, so that it already works by then.
+  const stopped = new Promise<void>((resolve) => {
+    process.once('SIGINT', resolve)
+    process.once('SIGTERM', resolve)
+  })
   const own = options.webhook ?? options.asaasWebhook
   const destination = own ?? 'loja de exemplo. Troque no painel ou com --webhook URL'
   console.log(`
@@ -77,10 +82,7 @@ async function main(args: string[]): Promise<number> {
   ${color('dim', 'Ctrl+C desliga.')}
 `)
   if (!values['sem-abrir'] && process.stdout.isTTY && !process.env['CI']) open(machine.url)
-  await new Promise<void>((resolve) => {
-    process.once('SIGINT', resolve)
-    process.once('SIGTERM', resolve)
-  })
+  await stopped
   await machine.close()
   return 0
 }
