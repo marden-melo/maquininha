@@ -18,6 +18,8 @@ The panel opens in your browser (in Portuguese). Type an amount, press green to 
 
 Turn the dial before approving, and the webhook arrives normally, twice at once (`Repetido`), late (`Atrasado`), never (`Perdido`), forged (`Falso`) or out of order (`Fora de ordem`). Failed deliveries are retried on the provider's schedule, 60 times faster.
 
+Haven't written your webhook yet? [pagou](https://github.com/marden-melo/pagou) receives the notices from Mercado Pago and Asaas and takes care of the repeated, forged and out of order ones.
+
 ## Connect your app
 
 With the official Mercado Pago library (v2 and v3), axios, or any Node code that uses `fetch` or `node:https`:

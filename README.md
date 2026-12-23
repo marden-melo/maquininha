@@ -27,6 +27,8 @@ Gire o botão do painel antes de aprovar:
 
 Se o seu sistema falhar, a maquininha tenta de novo como o serviço faria, só que 60 vezes mais rápido.
 
+Ainda não escreveu essa parte? A [pagou](https://github.com/marden-melo/pagou) recebe os avisos do Mercado Pago e do Asaas e já cuida dos repetidos, falsos e fora de ordem.
+
 ## Ligar no seu sistema
 
 ### Node, com a biblioteca oficial do Mercado Pago
