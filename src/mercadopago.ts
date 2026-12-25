@@ -346,8 +346,8 @@ function search(simulator: Simulator, query: URLSearchParams): Resource {
       wanted.every((key) => !query.has(key) || String(item[key]) === query.get(key)),
     )
   if (query.get('criteria') !== 'asc') found.reverse()
-  const limit = Number(query.get('limit') ?? 30) || 30
-  const offset = Number(query.get('offset') ?? 0) || 0
+  const limit = Math.max(Number(query.get('limit') ?? 30) || 30, 1)
+  const offset = Math.max(Number(query.get('offset') ?? 0) || 0, 0)
   return {
     paging: { total: found.length, limit, offset },
     results: found.slice(offset, offset + limit),
