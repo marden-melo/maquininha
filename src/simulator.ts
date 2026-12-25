@@ -97,6 +97,12 @@ export class Simulator extends EventEmitter {
   add(charge: Charge): Promise<Notice[]> {
     this.charges.set(charge.key, charge)
     this.#changed()
+    const wait = Date.parse(String(charge.resource['date_of_expiration'])) - Date.now()
+    if (charge.method === 'pix' && wait <= MAX_TIMER) {
+      this.#after(wait, () => {
+        if (charge.status === 'waiting') void this.act(charge.key, 'expire')
+      })
+    }
     const drafts = [providers[charge.provider].createdNotice(charge)]
     // A card is decided on creation, so its result follows right away.
     if (charge.status === 'paid') drafts.push(providers[charge.provider].notice(charge))

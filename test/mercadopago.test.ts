@@ -128,6 +128,23 @@ test('cancels, searches and reports errors like the API', async () => {
   await assert.rejects(pix({ notification_url: 'nada' }), { status: 400 })
 })
 
+test('a Pix that nobody pays expires on its date, and can not be paid any more', async () => {
+  const soon = () => ({ date_of_expiration: new Date(Date.now() + 2000).toISOString() })
+  const { id: other } = await pix(soon())
+  await machine.simulator.act(`mercadopago:${other}`, 'pay')
+  const { id, status } = await pix(soon())
+  assert.equal(status, 'pending')
+  const { id: later } = await pix()
+  const mine = () =>
+    shop.received.filter((item) => item.url.searchParams.get('data.id') === `${id}`)
+  await until(() => mine().length === 2, 20_000)
+  const expired = await payments.get({ id: id! })
+  assert.deepEqual([expired.status, expired.status_detail], ['cancelled', 'expired'])
+  await assert.rejects(machine.simulator.act(`mercadopago:${id}`, 'pay'), /vencida/)
+  assert.equal((await payments.get({ id: other! })).status, 'approved')
+  assert.equal((await payments.get({ id: later! })).status, 'pending')
+})
+
 test('the name on the test card decides the result', async () => {
   const token = async (name: string) => {
     const response = await fetch('https://api.mercadopago.com/v1/card_tokens?public_key=TEST', {
