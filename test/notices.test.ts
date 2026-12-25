@@ -47,6 +47,26 @@ test('a failed notice is tried again, a refused forged one is not', async () => 
   await close()
 })
 
+test('says when Asaas would stop the queue, after 15 failures in a row', async () => {
+  let status = 500
+  const { shop, simulator, close } = await setup(() => status, {}, 'asaas')
+  const fail = async (times: number) => {
+    for (let i = 0; i < times; i++) await simulator.add(sample(simulator, { provider: 'asaas' }))
+  }
+  await fail(13)
+  status = 200
+  await fail(1)
+  status = 500
+  await fail(14)
+  const hints = () => simulator.hints.map(({ text }) => text)
+  assert.equal(hints().length, 0)
+  await fail(5)
+  assert.equal(hints().length, 1)
+  assert.match(hints()[0]!, /15 avisos seguidos/)
+  assert.equal(shop.received.length, 34)
+  await close()
+})
+
 test('explains slow, unreachable and wrong answers', async () => {
   const slow = await setup(() => new Promise((resolve) => setTimeout(resolve, 2000, 200)), {
     timeoutMs: 100,
