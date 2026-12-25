@@ -173,6 +173,7 @@ Se o seu sistema repetir uma `X-Idempotency-Key` com dados diferentes, a bobina 
 A maquininha segue a documentação pública. Estas são as diferenças que conhecemos e o que ela supõe onde a documentação não diz:
 
 - O Mercado Pago envia `payment.updated` quando um pagamento muda.
+- Um Pix que ninguém paga vence sozinho no `date_of_expiration`, ou em 24 horas, e gera um `payment.updated`. O serviço real só aceita prazos de 30 minutos a 30 dias; aqui vale qualquer um, para você testar com poucos segundos. Prazos acima de 24 dias não vencem sozinhos.
 - No Checkout Pro, só o cartão aprovado volta sozinho para a loja. Aqui isso leva 5 segundos; no serviço real, até 40.
 - As `back_urls` com `http` funcionam aqui. O Mercado Pago de verdade descarta essas: use `https`.
 - `auto_return` sem `back_urls.success` dá erro. A documentação não fala desse caso.
