@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { parseArgs, styleText } from 'node:util'
-import { check, type CheckResult, type Verdict } from './check.ts'
+import { check, FORGED, type CheckResult, type Verdict } from './check.ts'
 import { start } from './server.ts'
 import { webhookUrl, type Provider } from './types.ts'
 import { VERSION } from './version.ts'
@@ -20,6 +20,7 @@ const HELP = `
         --host H             endereço de escuta (padrão: 127.0.0.1)
         --atraso N           segundos de espera de um aviso atrasado (padrão: 10)
         --servico S          na prova: mercadopago ou asaas (padrão: os dois)
+        --estrito            na prova: termina com erro se o aviso falso não for recusado
         --sem-abrir          não abre o painel no navegador
     -h, --help               mostra esta ajuda
     -v, --version            mostra a versão
@@ -54,7 +55,7 @@ async function main(args: string[]): Promise<number> {
     webhook: address(values.webhook),
     asaasWebhook: address(values['webhook-asaas']),
   }
-  if (command === 'prova') return exam(options, values.servico)
+  if (command === 'prova') return exam(options, values.servico, values.estrito)
 
   const machine = await start({ ...options, demo: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EADDRINUSE') throw error
@@ -92,7 +93,7 @@ type ExamOptions = Required<Pick<NonNullable<Parameters<typeof start>[0]>, 'port
   asaasWebhook: string | undefined
 }
 
-async function exam(options: ExamOptions, service?: string): Promise<number> {
+async function exam(options: ExamOptions, service?: string, strict = false): Promise<number> {
   const { webhook, asaasWebhook } = options
   if (service && service !== 'mercadopago' && service !== 'asaas') {
     throw new UsageError('--servico aceita mercadopago ou asaas.')
@@ -110,10 +111,11 @@ async function exam(options: ExamOptions, service?: string): Promise<number> {
     for (const provider of chosen) {
       const result = await examiner.check(provider, targets[provider]!)
       console.log(`\n  ${color('bold', provider === 'asaas' ? 'Asaas' : 'Mercado Pago')}\n`)
-      for (const { name, verdict, detail } of result.items) {
+      for (const { name, verdict: given, detail } of result.items) {
+        const verdict = strict && name === FORGED && given === 'warn' ? 'fail' : given
         console.log(`  ${MARK[verdict]}  ${name.padEnd(22)}${detail}`)
+        failed ||= verdict === 'fail'
       }
-      failed ||= result.verdict === 'fail'
     }
   } finally {
     await examiner.close()
@@ -171,6 +173,7 @@ function parse(args: string[]) {
         host: { type: 'string' },
         atraso: { type: 'string' },
         servico: { type: 'string' },
+        estrito: { type: 'boolean' },
         'sem-abrir': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },

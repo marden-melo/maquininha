@@ -127,7 +127,7 @@ Se a maquininha já estiver ligada, a prova usa a que está aberta. Senão, liga
   confira  Avisos fora de ordem  Respondeu aos dois. O pedido tem de ter continuado pago.
 ```
 
-O comando termina com erro quando algum aviso falha, então serve também nos testes automáticos. Onde aparece "confira", só você consegue dizer se o pedido ficou certo: a maquininha vê a resposta do seu sistema, não o banco de dados dele.
+O comando termina com erro quando algum aviso falha, então serve também nos testes automáticos. Responder 200 a um aviso falso só gera "atenção", porque o seu sistema pode ter ignorado o aviso. Para isso também terminar com erro, use `--estrito`: aí só passa quem recusa, com 401 ou outra resposta 4xx. Onde aparece "confira", só você consegue dizer se o pedido ficou certo: a maquininha vê a resposta do seu sistema, não o banco de dados dele.
 
 ## Nos seus testes
 
@@ -211,6 +211,7 @@ Ela também não cobra taxas. Antes de vender de verdade, faça um teste no ambi
     --host H             endereço de escuta (padrão: 127.0.0.1)
     --atraso N           segundos de espera de um aviso atrasado (padrão: 10)
     --servico S          na prova: mercadopago ou asaas (padrão: os dois)
+    --estrito            na prova: termina com erro se o aviso falso não for recusado
     --sem-abrir          não abre o painel no navegador
 ```
 

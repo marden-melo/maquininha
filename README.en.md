@@ -54,7 +54,7 @@ Two mistakes worth testing: activating the plan on `PAYMENT_RECEIVED`, before `P
 npx maquininha prova --webhook http://localhost:3000/webhook
 ```
 
-It exits with an error when a delivery fails, so it also works in CI.
+It exits with an error when a delivery fails, so it also works in CI. Answering 200 to a forged notice is only a warning, because your app may have ignored it. Add `--estrito` (strict) to make that an error too: only a 4xx answer, such as 401, passes.
 
 ## In your tests
 
