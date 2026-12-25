@@ -5,6 +5,7 @@
 - O `maquininha/register` barra o que não consegue desviar: o pacote `undici` usado direto, o `node:http2` e outras conexões para o Mercado Pago e o Asaas saíam para o serviço de verdade, sem aviso.
 - Um `fetch` malfeito ou uma conexão cortada mantém o próprio erro. Antes, virava "Não encontrei a maquininha".
 - `maquininha prova --estrito` termina com erro quando o seu sistema não recusa o aviso falso.
+- O Pix do Mercado Pago vence sozinho no `date_of_expiration`. Antes, continuava pendente e ainda podia ser pago.
 
 ## 0.2.0
 
