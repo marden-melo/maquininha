@@ -18,6 +18,7 @@ export interface CheckResult {
 }
 
 const SLOW = 5_000
+export const FORGED = 'Aviso falso'
 
 /** Sends the notices that usually break an integration and reports how the app answered. */
 export async function check(
@@ -54,7 +55,7 @@ export async function check(
 
   const forged = await fresh()
   const [lie] = await simulator.act(forged.key, 'pay', 'forged')
-  add('Aviso falso', lie!.outcome === 'accepted' ? 'pass' : grade(lie!), lie!.note)
+  add(FORGED, lie!.outcome === 'accepted' ? 'pass' : grade(lie!), lie!.note)
 
   const twice = await simulator.act((await fresh()).key, 'pay', 'duplicate')
   const worst = twice.find((notice) => grade(notice) !== 'pass')

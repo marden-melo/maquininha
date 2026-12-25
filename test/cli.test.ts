@@ -44,6 +44,24 @@ test('the exam fails when the webhook fails', async () => {
   bad.close()
 })
 
+test('the strict exam fails when a forged notice is not refused', async () => {
+  const exam = (url: string, ...args: string[]) =>
+    run('prova', '-w', url, '--servico', 'asaas', '--porta', '0', ...args).done
+  const careless = await app()
+  const [usual, strict] = await Promise.all([exam(careless.url), exam(careless.url, '--estrito')])
+  assert.equal(usual.code, 0, usual.out)
+  assert.match(usual.out, /atenção +Aviso falso/)
+  assert.equal(strict.code, 1, strict.out)
+  assert.match(strict.out, /falhou +Aviso falso +Seu sistema respondeu 200 a um aviso falso/)
+  careless.close()
+
+  const real = 'maquininha-token-de-teste-0a1b2c3d4e'
+  const careful = await app(({ headers }) => (headers['asaas-access-token'] === real ? 200 : 401))
+  const refused = await exam(careful.url, '--estrito')
+  assert.equal(refused.code, 0, refused.out)
+  careful.close()
+})
+
 test('explains wrong usage', async () => {
   const cases: [string[], RegExp][] = [
     [['--portaa', '1'], /--portaa/],
