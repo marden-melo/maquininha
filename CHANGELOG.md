@@ -7,6 +7,7 @@
 - `maquininha prova --estrito` termina com erro quando o seu sistema não recusa o aviso falso.
 - O Pix do Mercado Pago vence sozinho no `date_of_expiration`. Antes, continuava pendente e ainda podia ser pago.
 - A busca de pagamentos do Mercado Pago não perde resultados com `limit` ou `offset` negativo.
+- A bobina avisa quando o Asaas pararia a fila: depois de 15 avisos seguidos com falha.
 
 ## 0.2.0
 
