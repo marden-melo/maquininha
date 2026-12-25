@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { connect as http2 } from 'node:http2'
+import { createRequire } from 'node:module'
+import { createServer, type AddressInfo, type LookupFunction } from 'node:net'
 import { inflateSync } from 'node:zlib'
 import { after, before, test } from 'node:test'
 import axios from 'axios'
 import { MercadoPagoConfig, Payment, PaymentRefund, WebhookSignatureValidator } from 'mercadopago'
 import * as v2 from 'mercadopago-v2'
+import * as undici from 'undici'
 import { start, type Maquininha } from '../src/index.ts'
 import { crc16 } from '../src/pix.ts'
 import { app, until } from './app.ts'
@@ -190,4 +195,52 @@ test('odd values are refused instead of breaking the simulator', async () => {
     (await send(`{"transaction_amount":1,"description":{"toString":1},${base}}`)).status,
     201,
   )
+})
+
+test('what opens its own connections is stopped before it leaves', async (t) => {
+  let left = 0
+  const provider = createServer((socket) => {
+    left++
+    socket.on('error', () => undefined).destroy()
+  }).listen(0, '127.0.0.1')
+  await once(provider, 'listening')
+  t.after(() => provider.close())
+  const { port } = provider.address() as AddressInfo
+  // Every name is this computer, so that nothing leaves it even without the block.
+  const lookup: LookupFunction = (_name, options, done) =>
+    options.all ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(null, '127.0.0.1', 4)
+  const connect = { lookup }
+  const path = { path: '/v1/payments', method: 'GET' } as const
+  const common = createRequire(import.meta.url)('undici') as typeof undici
+  const calls = (origin: string): Record<string, () => Promise<unknown>> => ({
+    request: () => undici.request(origin, { dispatcher: new undici.Agent({ connect }) }),
+    fetch: () => undici.fetch(origin, { dispatcher: new undici.Agent({ connect }) }),
+    stream: () =>
+      undici.stream(origin, { dispatcher: new undici.Agent({ connect }), method: 'GET' }, () =>
+        assert.fail(),
+      ),
+    pool: () => new undici.Pool(origin, { connect }).request(path),
+    client: () => new undici.Client(origin, { connect }).request(path),
+    http2: () => {
+      const session = http2(origin, { lookup }).on('error', () => undefined)
+      return once(session.request({ ':path': '/' }), 'response')
+    },
+    commonjs: () => common.request(origin, { dispatcher: new common.Agent({ connect }) }),
+  })
+  for (const origin of [
+    'https://api.mercadopago.com',
+    'https://API.asaas.com',
+    'http://api.asaas.com',
+  ]) {
+    for (const [name, call] of Object.entries(calls(`${origin}:${port}`))) {
+      const error = await call().then(
+        () => assert.fail(name),
+        (reason: Error) => (reason.cause as Error | undefined) ?? reason,
+      )
+      assert.match(error.message, /barrou uma chamada para api\./i, `${name} ${origin}`)
+    }
+  }
+  assert.equal(left, 0)
+  await assert.rejects(calls(`http://example.test:${port}`)['request']!())
+  assert.equal(left, 1)
 })

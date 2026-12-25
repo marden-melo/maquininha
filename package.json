@@ -73,6 +73,7 @@
     "mercadopago-v2": "npm:mercadopago@^2.13.0",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.77.0",
+    "undici": "^7.30.5"
   }
 }

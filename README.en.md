@@ -32,6 +32,8 @@ npm install -D maquininha
 node --import maquininha/register app.js
 ```
 
+The `undici` package used directly (`request`, `fetch`, `stream`, `Agent`, `Pool`, `Client`), `node:http2` and other connections of your own are not diverted: they fail before leaving for Mercado Pago or Asaas. A connection straight to an IP address, or made by a program in another language that your app starts, is not covered.
+
 In other languages, point the API address to `http://localhost:4040/v1` (Mercado Pago), `http://localhost:4040/checkout/preferences` (Checkout Pro) or `http://localhost:4040/v3` (Asaas). Any access token works.
 
 ## Checkout Pro
