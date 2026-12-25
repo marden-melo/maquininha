@@ -179,6 +179,7 @@ A maquininha segue a documentação pública. Estas são as diferenças que conh
 - `auto_return` sem `back_urls.success` dá erro. A documentação não fala desse caso.
 - O formato das mensagens de erro do Mercado Pago, e a resposta a uma chave repetida com dados novos.
 - O tempo que o Asaas espera por uma resposta: 10 segundos.
+- Depois de 15 falhas seguidas, o Asaas para a fila até você reativar. Aqui a bobina avisa que isso aconteceria, e os avisos continuam saindo.
 - O Asaas diz em uma página que aceita qualquer resposta 2xx e em outra que aceita só 200. Ela mostra "atenção" quando vem outro 2xx.
 
 No Pix Automático, a documentação do Asaas deixa estes pontos em aberto, e a maquininha supõe:

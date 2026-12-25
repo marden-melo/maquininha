@@ -26,6 +26,8 @@ const RULES = {
 }
 
 const MAX_NOTICES = 500
+/** How many failures in a row make Asaas stop the queue. https://docs.asaas.com/docs/fila-pausada */
+const ASAAS_LIMIT = 15
 /** The longest wait a timer accepts, about 24 days. */
 const MAX_TIMER = 2 ** 31 - 1
 
@@ -70,6 +72,7 @@ export class Simulator extends EventEmitter {
   #timers = new Set<NodeJS.Timeout>()
   #turns = new Map<string, Promise<Notice[]>>()
   #noticeId = 0
+  #asaasFailures = 0
   #closed = false
   #inFlight = new AbortController()
 
@@ -265,6 +268,7 @@ export class Simulator extends EventEmitter {
     this.#turns.clear()
     this.notices = []
     this.hints = []
+    this.#asaasFailures = 0
     this.#changed()
   }
 
@@ -432,8 +436,21 @@ export class Simulator extends EventEmitter {
     notice.ms = Math.round(performance.now() - started)
     Object.assign(notice, judge(notice, problem))
     this.#retry(notice, rules.retries)
+    this.#count(notice)
     this.#changed()
     return notice
+  }
+
+  /** Asaas would stop here. Going on is on purpose: there is no queue to turn on again. */
+  #count({ provider, scenario, outcome, charge }: Notice) {
+    if (provider !== 'asaas' || scenario === 'forged') return
+    if (outcome === 'accepted') this.#asaasFailures = 0
+    if (outcome !== 'failed' || ++this.#asaasFailures !== ASAAS_LIMIT) return
+    this.hint(
+      charge,
+      `Seu sistema falhou em ${ASAAS_LIMIT} avisos seguidos. No serviço real, o Asaas pararia a fila ` +
+        'aqui, e nenhum aviso chegaria até você corrigir e reativar. A maquininha continua enviando.',
+    )
   }
 
   #retry(notice: Notice, waits: number[]) {
