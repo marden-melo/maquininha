@@ -3,6 +3,7 @@
 ## Ainda não publicado
 
 - O `maquininha/register` barra o que não consegue desviar: o pacote `undici` usado direto, o `node:http2` e outras conexões para o Mercado Pago e o Asaas saíam para o serviço de verdade, sem aviso.
+- Um `fetch` malfeito ou uma conexão cortada mantém o próprio erro. Antes, virava "Não encontrei a maquininha".
 
 ## 0.2.0
 

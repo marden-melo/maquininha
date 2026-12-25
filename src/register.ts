@@ -46,8 +46,9 @@ globalThis.fetch = async (input, init) => {
       ? originalFetch(new Request(local, input), init)
       : originalFetch(local, init))
   } catch (error) {
-    // The app's own timeouts and cancellations keep their error.
-    if ((error as Error).name !== 'TypeError') throw error
+    const { cause } = error as { cause?: NodeJS.ErrnoException }
+    // The app's own mistakes, timeouts and cancellations keep their error.
+    if (cause?.code !== 'ECONNREFUSED') throw error
     throw explain(error)
   }
 }

@@ -175,6 +175,7 @@ test('fetch keeps the errors of the app', async () => {
     name: 'AbortError',
   })
   await assert.rejects(fetch('/relativo'), TypeError)
+  await assert.rejects(fetch('https://api.mercadopago.com/v1/payments', { body: '{}' }), TypeError)
 })
 
 test('odd values are refused instead of breaking the simulator', async () => {
