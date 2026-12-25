@@ -53,6 +53,8 @@ No PowerShell do Windows:
 $env:NODE_OPTIONS="--import maquininha/register"; npm run dev
 ```
 
+O pacote `undici` usado direto (`request`, `fetch`, `stream`, `Agent`, `Pool`, `Client`), o `node:http2` e outras conexões próprias não são desviados: recebem um erro antes de sair para o Mercado Pago ou o Asaas. Ficam de fora uma conexão feita direto para um endereço IP e as de programas em outra linguagem que o seu sistema abra.
+
 O registro se recusa a rodar com `NODE_ENV=production`.
 
 ### Qualquer outra linguagem

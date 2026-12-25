@@ -1,5 +1,9 @@
 # Mudanças
 
+## Ainda não publicado
+
+- O `maquininha/register` barra o que não consegue desviar: o pacote `undici` usado direto, o `node:http2` e outras conexões para o Mercado Pago e o Asaas saíam para o serviço de verdade, sem aviso.
+
 ## 0.2.0
 
 - Pix Automático do Asaas, no modo `MANUAL`: criar, listar, consultar e cancelar autorizações, consultar as instruções de pagamento e pedir retentativas.
