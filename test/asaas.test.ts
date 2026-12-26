@@ -161,6 +161,19 @@ test('an amount with leftovers of a float is refunded in full', async () => {
   assert.equal(events(id)[2]!.event, 'PAYMENT_REFUNDED')
 })
 
+test('cash is received at once, whatever the charge was going to be paid with', async () => {
+  for (const billingType of ['CREDIT_CARD', 'PIX', 'BOLETO']) {
+    const { id } = await charge(billingType)
+    const { body } = await call('POST', `/payments/${id}/receiveInCash`, { value: 30 })
+    assert.deepEqual(
+      [body['status'], body['billingType'], body['pixTransaction']],
+      ['RECEIVED_IN_CASH', 'RECEIVED_IN_CASH', null],
+    )
+    await until(() => events(id).length === 2)
+    assert.equal(events(id)[1]!.event, 'PAYMENT_RECEIVED', billingType)
+  }
+})
+
 test('refunds, deletes, lists and refuses like the API', async () => {
   const { id } = await charge()
   assert.equal((await call('POST', `/payments/${id}/refund`)).status, 400)
