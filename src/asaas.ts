@@ -153,8 +153,11 @@ export function createCharge(input: Resource): Charge {
   }
 }
 
+const CASH = 'RECEIVED_IN_CASH'
+
 /** Asaas confirms these first and hands the money over later. The rest is received at once. */
-const confirms = (charge: Charge) => charge.method === 'card' || Boolean(charge.recurring)
+const confirms = ({ method, recurring, resource }: Charge) =>
+  resource['billingType'] !== CASH && (method === 'card' || Boolean(recurring))
 
 export function change(charge: Charge, status: Status, amount: number): void {
   const { resource } = charge
@@ -292,9 +295,9 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
     if (!simulator.actions(charge).includes('pay')) {
       throw fail(400, 'invalid_action', 'Esta cobrança não está aguardando pagamento.')
     }
+    charge.resource['billingType'] = CASH
     simulator.change(charge, 'paid')
-    charge.resource['status'] = 'RECEIVED_IN_CASH'
-    charge.resource['billingType'] = 'RECEIVED_IN_CASH'
+    charge.resource['status'] = CASH
     void simulator.notify(charge)
     return [200, charge.resource]
   }
