@@ -1,5 +1,15 @@
 # Mudanças
 
+## 0.4.0
+
+- Estornar tudo funciona com valores que sobram casas, como `1.1 * 3`, que o JavaScript guarda como 3,3000000000000003. Antes, a cobrança ficava estornada em parte para sempre, no Mercado Pago e no Asaas.
+- No Pix Automático, essa mesma sobra não faz mais o banco recusar a cobrança com `AMOUNT_MISMATCH`.
+- Meio centavo é arredondado para cima: R$ 2,01 em duas parcelas mostra 1,01 por parcela, e não 1,00.
+- A bobina avisa quando o `transaction_amount` do Mercado Pago tem mais de duas casas decimais.
+- Receber em dinheiro uma cobrança de cartão do Asaas, ou de um mês do Pix Automático, envia `PAYMENT_RECEIVED`. Antes, saía `PAYMENT_CONFIRMED`.
+- Uma cobrança ou um estorno de menos de meio centavo é recusado. Antes, saía um Pix de R$ 0,00.
+- Busca de preferências do Checkout Pro, em `GET /checkout/preferences/search` ([#4](https://github.com/marden-melo/maquininha/issues/4)).
+
 ## 0.3.0
 
 - O `maquininha/register` barra o que não consegue desviar: o pacote `undici` usado direto, o `node:http2` e outras conexões para o Mercado Pago e o Asaas saíam para o serviço de verdade, sem aviso.

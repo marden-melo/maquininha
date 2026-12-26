@@ -158,7 +158,7 @@ Passos: `approve`, `refuse` e `expire` na autorização; `next`, `pay`, `fail`, 
 
 ## O que ela simula
 
-**Mercado Pago:** criar, consultar, buscar e cancelar pagamentos, estorno total e parcial, `X-Idempotency-Key`, tokens de cartão com os nomes de teste oficiais (`APRO`, `FUND`, `SECU`...) e avisos com `x-signature`, conferidos com o validador da biblioteca oficial. No Checkout Pro: criar, consultar e alterar preferências, página de pagamento, `back_urls`, `auto_return`, vencimento, frete e tipos de pagamento excluídos.
+**Mercado Pago:** criar, consultar, buscar e cancelar pagamentos, estorno total e parcial, `X-Idempotency-Key`, tokens de cartão com os nomes de teste oficiais (`APRO`, `FUND`, `SECU`...) e avisos com `x-signature`, conferidos com o validador da biblioteca oficial. No Checkout Pro: criar, consultar, buscar e alterar preferências, página de pagamento, `back_urls`, `auto_return`, vencimento, frete e tipos de pagamento excluídos.
 
 **Asaas:** clientes, cobranças (Pix, boleto e cartão), QR Code, estorno, exclusão, recebimento em dinheiro, confirmação do sandbox e avisos com `asaas-access-token`. No Pix Automático: autorizações, instruções de pagamento e retentativas.
 
@@ -178,6 +178,7 @@ A maquininha segue a documentação pública. Estas são as diferenças que conh
 - As `back_urls` com `http` funcionam aqui. O Mercado Pago de verdade descarta essas: use `https`.
 - `auto_return` sem `back_urls.success` dá erro. A documentação não fala desse caso.
 - O formato das mensagens de erro do Mercado Pago, e a resposta a uma chave repetida com dados novos.
+- Valores com mais de duas casas são arredondados para centavos, com meio centavo para cima: `1.1 * 3` vira 3,30. O Mercado Pago documenta no máximo duas, então a bobina avisa. Menos de meio centavo é recusado.
 - O tempo que o Asaas espera por uma resposta: 10 segundos.
 - Depois de 15 falhas seguidas, o Asaas para a fila até você reativar. Aqui a bobina avisa que isso aconteceria, e os avisos continuam saindo.
 - O Asaas diz em uma página que aceita qualquer resposta 2xx e em outra que aceita só 200. Ela mostra "atenção" quando vem outro 2xx.
