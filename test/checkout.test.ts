@@ -171,3 +171,32 @@ test('says once that http addresses do not work in production', async () => {
   const hints = machine.simulator.hints.filter(({ text }) => text.includes('back_urls'))
   assert.equal(hints.length, 1)
 })
+
+test('searches the preferences page by page', async () => {
+  const external_reference = 'pedido-busca'
+  const ids: string[] = []
+  for (let count = 0; count < 3; count++) {
+    ids.push((await create({ external_reference, payer: { email: 'ana@exemplo.com.br' } })).id!)
+  }
+  await create()
+  type Filters = { external_reference: string; limit?: number; offset?: number }
+  const search = (options: Filters) =>
+    preferences.search({ options: { ...options } as Record<string, string | number> })
+
+  const all = await search({ external_reference })
+  assert.equal(all.total, 3)
+  assert.deepEqual(all.elements!.map(({ id }) => id).sort(), [...ids].sort())
+  const [found] = all.elements!
+  assert.equal(found!.external_reference, external_reference)
+  assert.equal(found!.payer_email, 'ana@exemplo.com.br')
+  assert.deepEqual(found!.items, ['Camiseta', 'Boné'])
+
+  const first = await search({ external_reference, limit: 2 })
+  assert.deepEqual([first.elements!.length, first.total, first.next_offset], [2, 3, 2])
+  const rest = await search({ external_reference, limit: 2, offset: first.next_offset! })
+  assert.deepEqual(rest.elements, all.elements!.slice(2))
+  assert.deepEqual((await search({ external_reference: 'nada' })).elements, [])
+
+  const open = await fetch(`${machine.url}/checkout/preferences/search`)
+  assert.equal(open.status, 401)
+})
