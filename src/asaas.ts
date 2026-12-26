@@ -1,10 +1,11 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import * as automatic from './automatic.ts'
-import { cents, type ApiRequest } from './mercadopago.ts'
+import type { ApiRequest } from './mercadopago.ts'
 import { pixCode, qrPng } from './pix.ts'
 import type { Simulator } from './simulator.ts'
 import {
   ApiError,
+  cents,
   isAmount,
   text,
   type Charge,
@@ -58,15 +59,16 @@ export function isDay(value: unknown): value is string {
 }
 
 export function createCharge(input: Resource): Charge {
-  const { customer, billingType, value, dueDate } = input
+  const { customer, billingType, value: given, dueDate } = input
   if (typeof customer !== 'string' || !customer) {
     throw fail(400, 'invalid_customer', 'Customer inválido ou não informado.')
   }
   const method = METHODS.get(billingType)
   if (!method) throw fail(400, 'invalid_billingType', 'O campo billingType deve ser informado.')
-  if (!isAmount(value)) {
+  if (!isAmount(given)) {
     throw fail(400, 'invalid_value', 'O campo value deve ser informado.')
   }
+  const value = cents(given)
   if (!isDay(dueDate)) {
     throw fail(400, 'invalid_dueDate', 'O campo dueDate deve ser informado.')
   }
@@ -305,8 +307,9 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
       )
     }
     const left = cents(charge.amount - charge.refunded)
-    const amount = body['value'] ?? left
-    if (!isAmount(amount) || amount > left) {
+    const given = body['value'] ?? left
+    const amount = isAmount(given) ? cents(given) : 0
+    if (!amount || amount > left) {
       throw fail(400, 'invalid_value', 'O valor do estorno é inválido.')
     }
     simulator.change(charge, 'refunded', amount)

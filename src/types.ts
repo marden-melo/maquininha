@@ -75,8 +75,15 @@ export interface Options {
 export const text = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 
+/**
+ * Rounds to cents. 1.005 * 100 is 100.49999999999999, so what is left over from the
+ * multiplication is dropped first, or half a cent would be rounded down.
+ */
+export const cents = (value: number) => Math.round(Number((value * 100).toPrecision(15))) / 100
+
+/** At least a cent. Round it with `cents` before keeping it: 1.1 * 3 is 3.3000000000000003. */
 export const isAmount = (value: unknown): value is number =>
-  typeof value === 'number' && value > 0 && value <= 1_000_000_000
+  typeof value === 'number' && cents(value) > 0 && value <= 1_000_000_000
 
 /** Accepts `localhost:3000/webhook` and complains about what could never receive a notice. */
 export function webhookUrl(value: string): string {

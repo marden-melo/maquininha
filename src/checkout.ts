@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import * as mercadopago from './mercadopago.ts'
 import type { Simulator } from './simulator.ts'
-import { ApiError, isAmount, text, webhookUrl, type Charge, type Resource } from './types.ts'
+import { ApiError, cents, isAmount, text, webhookUrl, type Charge, type Resource } from './types.ts'
 
 /** What the customer can do on the checkout page, and the payment type it needs. */
 const CHOICES = {
@@ -149,7 +149,7 @@ function summary(resource: Resource): Pick<Preference, 'total' | 'title'> {
     (total, item) => total + Number(item['unit_price']) * Number(item['quantity']),
     shipping,
   )
-  return { total: mercadopago.cents(sum), title: text(items[0]!['title']) || 'Compra de teste' }
+  return { total: cents(sum), title: text(items[0]!['title']) || 'Compra de teste' }
 }
 
 function find(simulator: Simulator, id: string): Preference {
@@ -221,7 +221,7 @@ export function view(simulator: Simulator, id: string, key = '') {
     items: (resource['items'] as Resource[]).map((item) => ({
       title: text(item['title']) || 'Item',
       quantity: Number(item['quantity']),
-      price: mercadopago.cents(Number(item['unit_price']) * Number(item['quantity'])),
+      price: cents(Number(item['unit_price']) * Number(item['quantity'])),
     })),
     shipping: Number((resource['shipments'] as Resource | null)?.['cost'] ?? 0) || 0,
     choices: expired(preference) ? [] : choices(preference),

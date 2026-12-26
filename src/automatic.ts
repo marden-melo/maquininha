@@ -3,7 +3,7 @@ import * as asaas from './asaas.ts'
 import type { ApiRequest } from './mercadopago.ts'
 import { pixCode, qrPng } from './pix.ts'
 import type { Simulator } from './simulator.ts'
-import { ApiError, isAmount, text, type Charge, type Resource } from './types.ts'
+import { ApiError, cents, isAmount, text, type Charge, type Resource } from './types.ts'
 
 /**
  * Pix Automático at Asaas: the customer authorizes once, by paying a QR Code, and each new charge
@@ -399,7 +399,7 @@ const invalid = (field: string, description: string) =>
   asaas.fail(400, `invalid_${field}`, description)
 
 export function createAuthorization(input: Resource): Authorization {
-  const { frequency, contractId, startDate, finishDate, value, minLimitValue } = input
+  const { frequency, contractId, startDate, finishDate, value: given, minLimitValue } = input
   const { paymentCreationMode = 'MANUAL', retryPolicy = 'NOT_ALLOWED', description } = input
   if (paymentCreationMode === 'SUBSCRIPTION') {
     throw asaas.fail(
@@ -423,8 +423,9 @@ export function createAuthorization(input: Resource): Authorization {
   if (finishDate != null && (!asaas.isDay(finishDate) || finishDate < startDate)) {
     throw invalid('finishDate', 'O campo finishDate é inválido.')
   }
-  if (value != null && !isAmount(value)) throw invalid('value', 'O campo value é inválido.')
-  if (minLimitValue != null && (value != null || !isAmount(minLimitValue))) {
+  if (given != null && !isAmount(given)) throw invalid('value', 'O campo value é inválido.')
+  const value = given == null ? null : cents(given)
+  if (minLimitValue != null && (value !== null || !isAmount(minLimitValue))) {
     throw invalid('minLimitValue', 'O campo minLimitValue não pode ser usado com value.')
   }
   if (description != null && (typeof description !== 'string' || description.length > 35)) {
@@ -434,13 +435,14 @@ export function createAuthorization(input: Resource): Authorization {
     throw invalid('retryPolicy', 'O campo retryPolicy é inválido.')
   }
   const qr = (input['immediateQrCode'] ?? {}) as Resource
-  const { expirationSeconds, originalValue } = qr
+  const { expirationSeconds, originalValue: first } = qr
   if (!Number.isInteger(expirationSeconds) || Number(expirationSeconds) <= 0) {
     throw invalid('expirationSeconds', 'O campo immediateQrCode.expirationSeconds é inválido.')
   }
-  if (!isAmount(originalValue)) {
+  if (!isAmount(first)) {
     throw invalid('originalValue', 'O campo immediateQrCode.originalValue deve ser informado.')
   }
+  const originalValue = cents(first)
 
   const now = Date.now()
   const id = randomUUID()
@@ -457,7 +459,7 @@ export function createAuthorization(input: Resource): Authorization {
     webhook: '',
     status: 'CREATED',
     frequency: frequency as Frequency,
-    amount: value ?? null,
+    amount: value,
     firstAmount: originalValue,
     firstDescription: text(qr['description']),
     retries: retryPolicy === 'ALLOW_THREE_IN_SEVEN_DAYS',
@@ -475,8 +477,8 @@ export function createAuthorization(input: Resource): Authorization {
       customerId: input['customerId'],
       description: description ?? null,
       frequency,
-      value: value ?? null,
-      minLimitValue: minLimitValue ?? null,
+      value,
+      minLimitValue: minLimitValue == null ? null : cents(minLimitValue),
       startDate,
       finishDate: finishDate ?? null,
       cancellationDate: null,
