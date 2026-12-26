@@ -10,6 +10,7 @@ import { qrPng } from './pix.ts'
 import { isProvider, sign, Simulator, type Action } from './simulator.ts'
 import {
   ApiError,
+  cents,
   SCENARIOS,
   text,
   webhookUrl,
@@ -269,7 +270,7 @@ function settled(task: Promise<unknown>): Promise<unknown> {
 function amountOf(body: Resource): number {
   const amount = Number(body['amount'] ?? 49.9)
   if (!(amount > 0) || amount > 1_000_000) throw new Error('Informe um valor maior que zero.')
-  return mercadopago.cents(amount)
+  return cents(amount)
 }
 
 /** A monthly plan, with the retries turned on so that the panel can show them. */

@@ -3,6 +3,7 @@ import { pixCode, qrPng } from './pix.ts'
 import type { Simulator } from './simulator.ts'
 import {
   ApiError,
+  cents,
   isAmount,
   text,
   webhookUrl,
@@ -55,12 +56,13 @@ let sequence = 1_300_000_000 + randomInt(1_000_000)
 const nextId = () => ++sequence
 
 export function createCharge(input: Resource, cardName = 'APRO'): Charge {
-  const amount = input['transaction_amount']
+  const given = input['transaction_amount']
   const method = input['payment_method_id']
   const payer = (input['payer'] ?? {}) as Resource
-  if (!isAmount(amount)) {
+  if (!isAmount(given)) {
     throw fail(400, 'transaction_amount must be a positive number', 4037)
   }
+  const amount = cents(given)
   if (typeof method !== 'string' || !method) {
     throw fail(400, "payment_method_id attribute can't be null", 4001)
   }
@@ -285,6 +287,14 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
       once(() => {
         const charge = createCharge(body, state.cards.get(String(body['token'])))
         void simulator.add(charge)
+        const given = Number(body['transaction_amount'])
+        if (given !== charge.amount) {
+          simulator.hint(
+            charge.key,
+            `Seu sistema mandou transaction_amount ${given}. O Mercado Pago documenta no máximo duas ` +
+              `casas decimais. Aqui virou ${charge.amount}: arredonde para centavos antes de enviar.`,
+          )
+        }
         return charge.resource
       }),
     ]
@@ -325,10 +335,11 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
         throw fail(400, 'The action requested is not valid for the current payment state', 2063)
       }
       const left = cents(charge.amount - charge.refunded)
-      const amount = body['amount'] ?? left
-      if (!isAmount(amount)) {
+      const given = body['amount'] ?? left
+      if (!isAmount(given)) {
         throw fail(400, 'Amount must be a positive number', 4040)
       }
+      const amount = cents(given)
       if (amount > left) throw fail(400, 'Invalid amount for refund', 2063)
       simulator.change(charge, 'refunded', amount)
       void simulator.notify(charge)
@@ -353,8 +364,6 @@ function search(simulator: Simulator, query: URLSearchParams): Resource {
     results: found.slice(offset, offset + limit),
   }
 }
-
-export const cents = (value: number) => Math.round(value * 100) / 100
 
 function isUrl(value: unknown): boolean {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false

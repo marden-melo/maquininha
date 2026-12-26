@@ -118,6 +118,49 @@ test('refunds part and then the rest', async () => {
   assert.equal(total.transaction_amount_refunded, 49.9)
 })
 
+test('an amount with leftovers of a float is refunded in full', async () => {
+  // 1.1 * 3 is 3.3000000000000003, and 1.005 is stored as a little less than that.
+  for (const [given, saved] of [
+    [1.1 * 3, 3.3],
+    [10.004, 10],
+    [1.005, 1.01],
+  ] as const) {
+    const created = await pix({ transaction_amount: given })
+    const id = created.id!
+    assert.equal(created.transaction_amount, saved)
+    const code = created.point_of_interaction!.transaction_data!.qr_code!
+    assert.ok(code.includes(`5303986540${saved.toFixed(2).length}${saved.toFixed(2)}5802BR`), code)
+    await machine.simulator.act(`mercadopago:${id}`, 'pay')
+    await refunds.total({ payment_id: id })
+    const { status, transaction_amount_refunded } = await payments.get({ id })
+    assert.deepEqual([status, transaction_amount_refunded], ['refunded', saved])
+  }
+})
+
+test('says when an amount has more decimal places than the service takes', async () => {
+  const about = (id?: number) =>
+    machine.simulator.hints.filter(({ charge }) => charge === `mercadopago:${id}`)
+  const { id } = await pix({ transaction_amount: 1.1 * 3 })
+  assert.match(about(id)[0]!.text, /3\.3000000000000003.*duas casas/)
+  assert.equal(about((await pix({ transaction_amount: 3.3 })).id).length, 0)
+})
+
+test('less than a cent is not an amount', async () => {
+  await assert.rejects(pix({ transaction_amount: 0.004 }), { status: 400 })
+  const { id } = await pix()
+  await machine.simulator.act(`mercadopago:${id}`, 'pay')
+  await assert.rejects(refunds.create({ payment_id: id!, body: { amount: 0.001 } }), {
+    status: 400,
+  })
+  assert.deepEqual((await payments.get({ id: id! })).refunds, [])
+})
+
+test('half a cent in an installment is rounded up', async () => {
+  const card = { payment_method_id: 'master', token: 'x', installments: 2 }
+  const { transaction_details } = await pix({ ...card, transaction_amount: 2.01 })
+  assert.equal(transaction_details!.installment_amount, 1.01)
+})
+
 test('cancels, searches and reports errors like the API', async () => {
   const { id } = await pix({ external_reference: 'cancelar' })
   assert.equal((await payments.cancel({ id: id! })).status, 'cancelled')

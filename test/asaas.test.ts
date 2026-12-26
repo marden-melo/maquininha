@@ -150,6 +150,17 @@ test('a card is confirmed at once and only its last digits are kept', async () =
   )
 })
 
+test('an amount with leftovers of a float is refunded in full', async () => {
+  const { id } = await charge('PIX', { value: 1.1 * 3 })
+  assert.equal((await call('GET', `/payments/${id}`)).body['value'], 3.3)
+  await call('POST', `/sandbox/payment/${id}/confirm`)
+  assert.equal((await call('POST', `/payments/${id}/refund`, { value: 0.001 })).status, 400)
+  const { body } = await call('POST', `/payments/${id}/refund`, { value: 1.1 * 3 })
+  assert.equal(body['status'], 'REFUNDED')
+  await until(() => events(id).length === 3)
+  assert.equal(events(id)[2]!.event, 'PAYMENT_REFUNDED')
+})
+
 test('refunds, deletes, lists and refuses like the API', async () => {
   const { id } = await charge()
   assert.equal((await call('POST', `/payments/${id}/refund`)).status, 400)
