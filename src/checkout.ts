@@ -41,14 +41,15 @@ const fail = (status: number, message: string, error: string) =>
 
 export function handle(
   simulator: Simulator,
-  { method, path, headers, body }: mercadopago.ApiRequest,
+  { method, path, query, headers, body }: mercadopago.ApiRequest,
 ): [number, unknown] | undefined {
   const [, , , id = '', extra] = path.split('/')
-  if (extra || id === 'search') return undefined
+  if (extra) return undefined
   if (!/^Bearer \S+/.test(String(headers['authorization'] ?? ''))) {
     throw fail(401, 'access denied.', 'invalid_access_token')
   }
   const state = stateOf(simulator)
+  if (id === 'search') return method === 'GET' ? [200, search(state, query)] : undefined
   if (!id && method === 'POST') {
     const created = randomUUID()
     const resource: Resource = {
@@ -80,6 +81,39 @@ export function handle(
     Object.assign(preference, summary(preference.resource))
   }
   return [200, preference.resource]
+}
+
+/** The search returns a summary of each preference, not the whole of it. */
+function search({ preferences }: State, query: URLSearchParams): Resource {
+  const wanted = ['external_reference', 'site_id', 'marketplace', 'sponsor_id']
+  const found = [...preferences.values()]
+    .map(({ resource }) => resource)
+    .filter((item) => wanted.every((key) => !query.has(key) || text(item[key]) === query.get(key)))
+    .reverse()
+  const limit = Math.max(Math.trunc(Number(query.get('limit'))) || 30, 1)
+  const offset = Math.max(Math.trunc(Number(query.get('offset'))) || 0, 0)
+  const elements = found.slice(offset, offset + limit)
+  return {
+    elements: elements.map((item) => ({
+      id: item['id'],
+      client_id: item['client_id'],
+      collector_id: item['collector_id'],
+      date_created: item['date_created'],
+      expiration_date_from: item['expiration_date_from'],
+      expiration_date_to: item['expiration_date_to'],
+      expires: item['expires'],
+      external_reference: item['external_reference'],
+      items: (item['items'] as Resource[]).map(({ title }) => text(title)),
+      live_mode: false,
+      marketplace: item['marketplace'],
+      operation_type: item['operation_type'],
+      payer_email: text((item['payer'] as Resource | null)?.['email']),
+      site_id: item['site_id'],
+      sponsor_id: item['sponsor_id'] ?? null,
+    })),
+    next_offset: offset + elements.length,
+    total: found.length,
+  }
 }
 
 function build(simulator: Simulator, input: Resource): Resource {
