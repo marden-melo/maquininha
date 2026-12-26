@@ -319,6 +319,22 @@ test('the bank refuses an amount that was not agreed', async () => {
   assert.deepEqual(machine.simulator.steps(authorization), ['next', 'cancel'])
 })
 
+test('leftovers of a float are not a different amount', async () => {
+  const immediateQrCode = { expirationSeconds: 3600, originalValue: 0.1 * 3 }
+  const { id, go, authorization } = await authorize({ value: 1.1 * 3, immediateQrCode })
+  assert.deepEqual([authorization.resource['value'], authorization.firstAmount], [3.3, 0.3])
+  await go('approve')
+  const { status } = await call('POST', '/payments', {
+    customer: CUSTOMER,
+    billingType: 'PIX',
+    value: 3.3,
+    dueDate: plus(today(), 7),
+    pixAutomaticAuthorizationId: id,
+  })
+  assert.equal(status, 200)
+  assert.equal(authorization.instructions.at(-1)!.status, 'SCHEDULED')
+})
+
 test('the faults of the dial apply to every notice of a step', async () => {
   const twice = await authorize()
   await twice.go('approve', 'duplicate')

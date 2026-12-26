@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import * as asaas from './asaas.ts'
 import * as automatic from './automatic.ts'
 import * as mercadopago from './mercadopago.ts'
+import { cents } from './types.ts'
 import type {
   Charge,
   Notice,
@@ -475,7 +476,7 @@ const again = (draft: automatic.Sent): automatic.Sent => ({
 })
 
 /** What was not refunded yet. */
-const left = (charge: Charge) => mercadopago.cents(charge.amount - charge.refunded)
+const left = (charge: Charge) => cents(charge.amount - charge.refunded)
 
 function judge(notice: Notice, problem: string): Pick<Notice, 'outcome' | 'note'> {
   if (problem) return { outcome: 'failed', note: problem }
