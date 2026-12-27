@@ -1,6 +1,6 @@
 # Mudanças
 
-## A publicar
+## 0.5.0
 
 - O `maquininha/register` vale também para os processos do Node.js que o seu sistema abre. Antes, um `spawn('node', ...)` chamava o Mercado Pago e o Asaas de verdade.
 - Um boleto pago do Asaas envia `PAYMENT_CONFIRMED` e depois `PAYMENT_RECEIVED`. Antes, só o segundo.
