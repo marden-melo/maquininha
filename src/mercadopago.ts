@@ -286,7 +286,18 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
       201,
       once(() => {
         const charge = createCharge(body, state.cards.get(String(body['token'])))
+        if (charge.method === 'card' && body['installments'] === undefined) {
+          throw fail(400, "installments attribute can't be null", 4004)
+        }
         void simulator.add(charge)
+        const missing = charge.method === 'boleto' ? missingAddress(body['payer'] as Resource) : []
+        if (missing.length) {
+          simulator.hint(
+            charge.key,
+            `Faltou no boleto: payer.address com ${missing.join(', ')}. O Mercado Pago documenta ` +
+              'esses campos como obrigatórios, e aqui o boleto saiu mesmo assim.',
+          )
+        }
         const given = Number(body['transaction_amount'])
         if (given !== charge.amount) {
           simulator.hint(
@@ -346,6 +357,13 @@ export function handle(simulator: Simulator, request: ApiRequest): [number, unkn
       return (charge.resource['refunds'] as Resource[]).at(-1)!
     }),
   ]
+}
+
+const ADDRESS = 'zip_code street_name street_number neighborhood city federal_unit'.split(' ')
+
+function missingAddress(payer: Resource): string[] {
+  const address = (payer['address'] ?? {}) as Resource
+  return ADDRESS.filter((field) => !address[field])
 }
 
 function search(simulator: Simulator, query: URLSearchParams): Resource {

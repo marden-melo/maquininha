@@ -112,6 +112,30 @@ test('a Pix goes from created to received', async () => {
   assert.equal((await call('GET', `/payments/${id}`)).body['status'], 'RECEIVED')
 })
 
+test('a boleto is confirmed and then received, so an app that releases on both does it twice', async () => {
+  const { id } = await charge('BOLETO')
+  await call('POST', `/sandbox/payment/${id}/confirm`)
+  await until(() => events(id).length === 3)
+  assert.deepEqual(
+    events(id).map(({ event, payment }) => [event, payment.status]),
+    [
+      ['PAYMENT_CREATED', 'PENDING'],
+      ['PAYMENT_CONFIRMED', 'CONFIRMED'],
+      ['PAYMENT_RECEIVED', 'RECEIVED'],
+    ],
+  )
+  await call('POST', `/payments/${id}/refund`, { value: 1 })
+  await until(() => events(id).length === 4)
+  assert.equal(events(id)[3]!.event, 'PAYMENT_PARTIALLY_REFUNDED')
+
+  const panel = await charge('BOLETO')
+  await machine.simulator.act(`asaas:${panel.id}`, 'pay')
+  assert.deepEqual(
+    events(panel.id).map(({ event }) => event),
+    ['PAYMENT_CREATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED'],
+  )
+})
+
 test('a duplicate notice repeats the same event id', async () => {
   const { id } = await charge()
   await machine.simulator.act(`asaas:${id}`, 'pay', 'duplicate')

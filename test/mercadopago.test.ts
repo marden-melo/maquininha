@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { connect as http2 } from 'node:http2'
 import { createRequire } from 'node:module'
@@ -309,4 +310,47 @@ test('what opens its own connections is stopped before it leaves', async (t) => 
   assert.equal(left, 0)
   await assert.rejects(calls(`http://example.test:${port}`)['request']!())
   assert.equal(left, 1)
+})
+
+test('asks for what a card and a boleto need in the real service', async () => {
+  await assert.rejects(pix({ payment_method_id: 'master', token: 'x' }), /installments/)
+  const address = {
+    zip_code: '01310100',
+    street_name: 'Avenida Paulista',
+    street_number: '1',
+    neighborhood: 'Bela Vista',
+    city: 'São Paulo',
+    federal_unit: 'SP',
+  }
+  const hints = (id: unknown) =>
+    machine.simulator.hints.filter(({ charge }) => charge === `mercadopago:${String(id)}`)
+  const boleto = (extra: object) =>
+    pix({ payment_method_id: 'bolbradesco', payer: { email: 'ana@exemplo.com.br', ...extra } })
+  assert.deepEqual(hints((await boleto({ address })).id), [])
+  const [hint] = hints((await boleto({ address: { ...address, city: '' } })).id)
+  assert.match(hint!.text, /payer\.address com city\./)
+})
+
+test('a Node.js process that the app opens is diverted too', () => {
+  const code = `
+    const { spawnSync } = require('node:child_process')
+    const child = 'fetch("https://api.mercadopago.com/v1/payments/1").then((r) => console.log(r.status))'
+    process.stdout.write(spawnSync(process.execPath, ['-e', child]).stdout)`
+  const register = new URL('../src/register.ts', import.meta.url).href
+  const app = spawn(process.execPath, ['--import', register, '-e', code], {
+    env: { ...process.env, NODE_OPTIONS: '', MAQUININHA_URL: machine.url },
+  })
+  return new Promise<void>((resolve, reject) => {
+    let out = ''
+    app.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
+    app.on('close', () => {
+      try {
+        // The simulator asks for the access token.
+        assert.equal(out.trim(), '401')
+        resolve()
+      } catch (error) {
+        reject(error as Error)
+      }
+    })
+  })
 })

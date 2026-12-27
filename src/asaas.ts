@@ -193,7 +193,7 @@ export function change(charge: Charge, status: Status, amount: number): void {
 
 export const eventId = () => `${newId('evt_', 16)}&${randomInt(1_000_000)}`
 
-const envelope = (event: string, charge: Charge) => ({
+const envelope = (event: string, charge: Pick<Charge, 'resource'>) => ({
   event,
   body: {
     id: eventId(),
@@ -217,6 +217,16 @@ export function notice(charge: Charge) {
     return envelope('PAYMENT_CONFIRMED', charge)
   }
   return envelope(EVENTS[charge.status], charge)
+}
+
+/**
+ * A boleto is confirmed when it is paid and received when the money arrives, so the app gets two
+ * notices about the same payment. https://docs.asaas.com/docs/webhook-para-cobrancas
+ */
+export function earlier({ status, refunded, resource }: Charge) {
+  if (status !== 'paid' || refunded || resource['billingType'] !== 'BOLETO') return []
+  const payment = { ...resource, status: 'CONFIRMED', paymentDate: null, creditDate: null }
+  return [envelope('PAYMENT_CONFIRMED', { resource: payment })]
 }
 
 const customers = new WeakMap<Simulator, Map<string, Resource>>()

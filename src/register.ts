@@ -22,6 +22,14 @@ if (process.env['NODE_ENV'] === 'production') {
   throw new Error('maquininha/register é só para desenvolvimento: NODE_ENV está em "production".')
 }
 
+/**
+ * A Node.js process that the app opens gets this too. Without it, `spawn('node', ...)` would call
+ * the real service.
+ */
+const load = `--import ${import.meta.url}`
+const nodeOptions = process.env['NODE_OPTIONS'] ?? ''
+if (!nodeOptions.includes(load)) process.env['NODE_OPTIONS'] = `${nodeOptions} ${load}`.trim()
+
 const target = new URL(process.env['MAQUININHA_URL'] ?? 'http://localhost:4040')
 const explain = (cause: unknown) =>
   new Error(`Não encontrei a maquininha em ${target.origin}. Rode "npx maquininha" antes.`, {

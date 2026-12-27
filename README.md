@@ -55,7 +55,9 @@ $env:NODE_OPTIONS="--import maquininha/register"; npm run dev
 
 O pacote `undici` usado direto (`request`, `fetch`, `stream`, `Agent`, `Pool`, `Client`), o `node:http2` e outras conexões próprias não são desviados: recebem um erro antes de sair para o Mercado Pago ou o Asaas. Ficam de fora uma conexão feita direto para um endereço IP e as de programas em outra linguagem que o seu sistema abra.
 
-O registro se recusa a rodar com `NODE_ENV=production`.
+Os processos do Node.js que o seu sistema abre também são desviados, a não ser que você troque a variável `NODE_OPTIONS` deles.
+
+O registro se recusa a rodar com `NODE_ENV=production`, também nesses processos.
 
 ### Qualquer outra linguagem
 
@@ -161,6 +163,10 @@ Passos: `approve`, `refuse` e `expire` na autorização; `next`, `pay`, `fail`, 
 **Mercado Pago:** criar, consultar, buscar e cancelar pagamentos, estorno total e parcial, `X-Idempotency-Key`, tokens de cartão com os nomes de teste oficiais (`APRO`, `FUND`, `SECU`...) e avisos com `x-signature`, conferidos com o validador da biblioteca oficial. No Checkout Pro: criar, consultar, buscar e alterar preferências, página de pagamento, `back_urls`, `auto_return`, vencimento, frete e tipos de pagamento excluídos.
 
 **Asaas:** clientes, cobranças (Pix, boleto e cartão), QR Code, estorno, exclusão, recebimento em dinheiro, confirmação do sandbox e avisos com `asaas-access-token`. No Pix Automático: autorizações, instruções de pagamento e retentativas.
+
+No Asaas, um boleto pago envia `PAYMENT_CONFIRMED` e depois `PAYMENT_RECEIVED`, como no serviço real: libere o pedido em um só dos dois, ou confira se ele já foi liberado. O cartão para no `PAYMENT_CONFIRMED`; no serviço real, o `PAYMENT_RECEIVED` chega quando o dinheiro cai.
+
+Os endereços `invoiceUrl`, `bankSlipUrl` e `ticket_url` imitam os do serviço real e não abrem nada: se a sua loja manda o cliente para um deles, o navegador sai do seu computador.
 
 O que ainda não existe aqui responde 501 com o nome da rota. Orders, `merchant_orders`, as assinaturas de `/v3/subscriptions`, captura posterior e o parcelamento do Asaas estão nessa lista. Campos que ela não conhece são ignorados.
 

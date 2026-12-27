@@ -1,5 +1,12 @@
 # Mudanças
 
+## A publicar
+
+- O `maquininha/register` vale também para os processos do Node.js que o seu sistema abre. Antes, um `spawn('node', ...)` chamava o Mercado Pago e o Asaas de verdade.
+- Um boleto pago do Asaas envia `PAYMENT_CONFIRMED` e depois `PAYMENT_RECEIVED`. Antes, só o segundo.
+- Um pagamento com cartão no Mercado Pago sem `installments` é recusado, com o código 4004.
+- A bobina avisa quando um boleto do Mercado Pago vem sem o endereço completo do cliente.
+
 ## 0.4.0
 
 - Estornar tudo funciona com valores que sobram casas, como `1.1 * 3`, que o JavaScript guarda como 3,3000000000000003. Antes, a cobrança ficava estornada em parte para sempre, no Mercado Pago e no Asaas.

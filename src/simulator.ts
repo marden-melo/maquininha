@@ -143,10 +143,10 @@ export class Simulator extends EventEmitter {
 
     const created = createdNotice(charge)
     this.change(charge, TARGET[action])
-    const draft = notice(charge)
+    const drafts = [...earlier(charge), notice(charge)].map((draft) => ({ key, ...draft }))
     const released = this.#release(charge)
     const after = scenario === 'disorder' ? [{ key, ...created }] : []
-    return this.#sendAll([{ key, ...draft }, ...after, ...released], scenario)
+    return this.#sendAll([...drafts, ...after, ...released], scenario)
   }
 
   /** Registers a Pix Automático authorization, which waits for the customer to pay its QR Code. */
@@ -232,8 +232,11 @@ export class Simulator extends EventEmitter {
 
   /** Used when the app itself changes a charge through the API. */
   notify(charge: Charge): Promise<Notice[]> {
-    const draft = { key: charge.key, ...providers[charge.provider].notice(charge) }
-    const send = [draft, ...this.#release(charge)]
+    const drafts = [...earlier(charge), providers[charge.provider].notice(charge)]
+    const send = [
+      ...drafts.map((draft) => ({ key: charge.key, ...draft })),
+      ...this.#release(charge),
+    ]
     if (!charge.authorization) return this.#sendAll(send, 'normal')
     return this.#inTurn(charge.authorization, () => this.#sendAll(send, 'normal'))
   }
@@ -474,6 +477,9 @@ const again = (draft: automatic.Sent): automatic.Sent => ({
   ...draft,
   body: { ...draft.body, id: asaas.eventId() },
 })
+
+/** What the service sends before the main notice. */
+const earlier = (charge: Charge) => (charge.provider === 'asaas' ? asaas.earlier(charge) : [])
 
 /** What was not refunded yet. */
 const left = (charge: Charge) => cents(charge.amount - charge.refunded)
